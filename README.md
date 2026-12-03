@@ -42,11 +42,14 @@ $nd = Join-Path $env:LOCALAPPDATA 'NetworkDiagnosticDev\target\release\network-d
 & $nd discover
 & $nd monitor --target 127.0.0.1 --target ::1 --duration 10
 & $nd history
+& $nd storage status
 ```
 
 `discover` prints sensitive local configuration and sends no probes. Monitoring is opt-in; no default external target is contacted. Add your deliberately selected external `--target` arguments and `--gateway` to include their selected next hop. Maximum four targets, minimum one-second interval, maximum two-second timeout and 24-hour session duration; scoped link-local IPv6 CLI targets are currently rejected explicitly.
 
 Data is stored in `%LOCALAPPDATA%\NetworkDiagnostic\data\sessions.sqlite`. Use `summary SESSION_ID` and `export SESSION_ID --output PATH --format json` (or `csv`). Export defaults to redacted data and refuses to overwrite existing files; JSON `--include-sensitive` is an explicit local-save opt-in. Review exports before sharing. See [development guide](docs/DEVELOPMENT.md), [acceptance evidence](docs/PHASE_1_VALIDATION.md) and [storage](docs/STORAGE.md).
+
+Storage defaults to seven days and 512 MiB. `storage configure --retention-days 7 --max-storage-mib 512` saves policy; `storage maintain --steps 16` performs bounded idle cleanup. Legacy rebuilds require explicit `--compact` and backup/working space. Retained migration backups count toward quota and can contain expired data; see the storage guide for limits.
 
 ## Documentation
 

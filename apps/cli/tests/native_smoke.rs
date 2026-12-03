@@ -96,10 +96,21 @@ fn native_loopback_cli_shutdown_export_and_crash_recovery() {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
+    let configure = run(&root, &["storage", "configure", "--retention-days", "3"]);
+    let maintain = run(&root, &["storage", "maintain"]);
+    let status = run(&root, &["storage", "status"]);
     let kill_result = child.kill();
     let _ = child.wait();
     assert!(started, "isolated crash-test child did not start");
     kill_result.unwrap();
+    assert!(!configure.status.success());
+    assert!(!maintain.status.success());
+    assert!(String::from_utf8_lossy(&configure.stderr).contains("already active"));
+    assert!(String::from_utf8_lossy(&maintain.stderr).contains("already active"));
+    assert!(
+        status.status.success(),
+        "read-only status must remain available"
+    );
     let next = run(
         &root,
         &["monitor", "--target", "127.0.0.1", "--duration", "1"],

@@ -2,6 +2,7 @@
 
 ## Unreleased — 2026-12-03
 
+- Internal 0.1.1: persisted retention/quota commands, database schema v2 with consistent safety backups, bounded resumable expiration/incremental reclamation and explicit cancellable idle legacy rebuild. Unified writer locking; read-only inspection and consistent summaries. Added synthetic recovery/quota/reader-contention and CLI lock regressions. Backups remain retained/counted; free-space forecasting and the complete storage gate remain open.
 - Preserved the partial real-network recording after a long collection pause. Fixed terminal skipped-slot accounting, explicit end coverage/interrupted state, legacy coverage labeling and queued-worker deadline enforcement, with synthetic regressions. No replacement external run was started.
 
 ## Foundation and initial CLI — 2026-12-02

@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand, ValueEnum};
-use diagnostic_model::MonitorConfig;
+use diagnostic_model::{MonitorConfig, StoragePolicy};
 use diagnostic_storage::Store;
 use std::{net::IpAddr, path::PathBuf};
 
@@ -40,6 +40,11 @@ enum Command {
     },
     /// List up to 100 local sessions. Never starts monitoring.
     History,
+    /// Inspect/configure local retention, or perform bounded idle maintenance.
+    Storage {
+        #[command(subcommand)]
+        command: StorageCommand,
+    },
     /// Show method/route-specific reply statistics and inconclusive limitations.
     Summary { session: String },
     /// Save a local export. Default JSON redacts IP/device/interface identities.
@@ -58,6 +63,26 @@ enum Command {
 enum ExportFormat {
     Json,
     Csv,
+}
+
+#[derive(Subcommand)]
+enum StorageCommand {
+    Status,
+    /// Save a policy for future monitoring; this command does not delete sessions.
+    Configure {
+        #[arg(long)]
+        retention_days: Option<u32>,
+        #[arg(long)]
+        max_storage_mib: Option<u32>,
+    },
+    /// Expire old terminal sessions in bounded resumable batches while idle.
+    Maintain {
+        #[arg(long,default_value_t=16,value_parser=clap::value_parser!(u16).range(1..=128))]
+        steps: u16,
+        /// Explicit legacy DB rebuild with safety backup and ten-second VM budget.
+        #[arg(long)]
+        compact: bool,
+    },
 }
 
 fn runtime_directory() -> AppResult<PathBuf> {
@@ -86,9 +111,105 @@ fn runtime_directory() -> AppResult<PathBuf> {
 }
 
 fn store() -> AppResult<Store> {
-    Ok(Store::open(
+    Ok(Store::open_readonly(
         &runtime_directory()?.join("data/sessions.sqlite"),
     )?)
+}
+
+fn lock_runtime() -> AppResult<std::fs::File> {
+    let root = runtime_directory()?;
+    std::fs::create_dir_all(&root)?;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(root.join("monitor.lock"))?;
+    file.try_lock()
+        .map_err(|error| format!("monitoring or storage maintenance is already active: {error}"))?;
+    Ok(file)
+}
+
+fn storage_command(command: StorageCommand) -> AppResult<()> {
+    let path = runtime_directory()?.join("data/sessions.sqlite");
+    if matches!(command, StorageCommand::Status) {
+        let value = if path.exists() {
+            serde_json::to_value(Store::open_readonly(&path)?.storage_status(current_utc_ns()?)?)?
+        } else {
+            serde_json::json!({"database_exists":false,"policy":StoragePolicy::default()})
+        };
+        println!("{}", serde_json::to_string_pretty(&value)?);
+        return Ok(());
+    }
+    if let StorageCommand::Configure {
+        retention_days: None,
+        max_storage_mib: None,
+    } = command
+    {
+        return Err("supply --retention-days and/or --max-storage-mib".into());
+    }
+    let migration_budget = if let StorageCommand::Configure {
+        retention_days,
+        max_storage_mib,
+    } = &command
+    {
+        let proposed = StoragePolicy {
+            retention_days: retention_days.unwrap_or(7),
+            max_storage_mib: max_storage_mib.unwrap_or(512),
+        };
+        proposed.validate()?;
+        proposed.max_storage_mib
+    } else {
+        512
+    };
+    let _lock = lock_runtime()?;
+    let mut store = Store::open_with_backup_budget(&path, migration_budget)?;
+    let recovered = store.recover_interrupted()?;
+    if recovered > 0 {
+        eprintln!("Marked {recovered} abandoned sessions interrupted.");
+    }
+    match command {
+        StorageCommand::Configure {
+            retention_days,
+            max_storage_mib,
+        } => {
+            let old = store.policy()?;
+            let policy = StoragePolicy {
+                retention_days: retention_days.unwrap_or(old.retention_days),
+                max_storage_mib: max_storage_mib.unwrap_or(old.max_storage_mib),
+            };
+            store.configure_policy(policy)?;
+            println!(
+                "Saved retention policy. Expiration is applied by idle maintenance or the next monitoring startup; reducing the budget does not delete evidence automatically."
+            );
+        }
+        StorageCommand::Maintain { steps, compact } => {
+            for _ in 0..steps {
+                let report = store.maintenance_step(current_utc_ns()?)?;
+                let done = !report.more_expired_data && report.pages_reclaimed == 0;
+                println!("{}", serde_json::to_string(&report)?);
+                if report.checkpoint_deferred || done {
+                    break;
+                }
+            }
+            if compact {
+                println!("{}", serde_json::to_string(&store.compact_legacy()?)?);
+            }
+        }
+        StorageCommand::Status => unreachable!(),
+    }
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&store.storage_status(current_utc_ns()?)?)?
+    );
+    Ok(())
+}
+
+fn current_utc_ns() -> AppResult<u64> {
+    Ok(std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos()
+        .try_into()?)
 }
 
 fn summary(store: &Store, session: &str) -> AppResult<()> {
@@ -201,11 +322,16 @@ async fn run(cli: Cli) -> AppResult<()> {
             }
         }
         Command::History => {
+            if !runtime_directory()?.join("data/sessions.sqlite").exists() {
+                println!("No local sessions have been recorded.");
+                return Ok(());
+            }
             for (id, state, utc) in store()?.history()? {
                 println!("{id}\t{state}\tUTC epoch ns={utc}");
             }
         }
-        Command::Summary { session } => summary(&store()?, &session)?,
+        Command::Storage { command } => storage_command(command)?,
+        Command::Summary { session } => store()?.read_snapshot(|store| summary(store, &session))?,
         Command::Export {
             session,
             output,

@@ -1,5 +1,5 @@
 //! Local single-writer storage with transactional batches and explicit status.
-use diagnostic_model::{ClockAnchor, ProbeObservation, RouteInfo, SCHEMA_VERSION, SessionHeader};
+use diagnostic_model::{ClockAnchor, ProbeObservation, RouteInfo, SessionHeader};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
     io::Write,
@@ -8,7 +8,13 @@ use std::{
 };
 use thiserror::Error;
 
-pub const QUOTA_BYTES: u64 = 512 * 1024 * 1024;
+mod maintenance;
+pub use maintenance::{MaintenanceReport, StorageStatus};
+pub const DATABASE_SCHEMA_VERSION: u32 = 2;
+const BASE_SCHEMA:&str="CREATE TABLE sessions(id TEXT PRIMARY KEY, created_ns INTEGER NOT NULL, state TEXT NOT NULL, header TEXT NOT NULL);
+CREATE TABLE observations(session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, target_id TEXT NOT NULL, segment INTEGER NOT NULL, epoch INTEGER NOT NULL, sequence INTEGER NOT NULL, completed_ns INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(session_id,target_id,segment,sequence));
+CREATE TABLE events(id INTEGER PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, monotonic_ns INTEGER NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL);
+CREATE INDEX observation_window ON observations(session_id,target_id,segment,epoch,sequence);";
 
 #[derive(Debug, Error)]
 pub enum StorageError {
@@ -56,6 +62,18 @@ pub struct Store {
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
+        Self::open_with_backup_budget(path, 512)
+    }
+    /// A deliberately increased configuration budget may make room for a
+    /// consistent migration snapshot; policy is saved separately after opening.
+    pub fn open_with_backup_budget(path: &Path, max_storage_mib: u32) -> Result<Self> {
+        let policy = diagnostic_model::StoragePolicy {
+            max_storage_mib,
+            ..Default::default()
+        };
+        policy
+            .validate()
+            .map_err(|error| StorageError::Invalid(error.to_string()))?;
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -64,7 +82,7 @@ impl Store {
             connection,
             path: Some(path.into()),
         };
-        result.initialize()?;
+        result.initialize_with_budget(policy.budget_bytes())?;
         Ok(result)
     }
     #[cfg(test)]
@@ -76,26 +94,40 @@ impl Store {
         value.initialize()?;
         Ok(value)
     }
+    #[cfg(test)]
     fn initialize(&mut self) -> Result<()> {
+        self.initialize_with_budget(diagnostic_model::StoragePolicy::default().budget_bytes())
+    }
+    fn initialize_with_budget(&mut self, backup_budget: u64) -> Result<()> {
         self.connection.busy_timeout(Duration::from_secs(5))?;
         let version: u32 = self
             .connection
             .query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if version > SCHEMA_VERSION {
+        if version > DATABASE_SCHEMA_VERSION {
             return Err(StorageError::Invalid(
                 "database schema is newer than this application".into(),
             ));
         }
-        self.connection.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=4194304;")?;
+        // Set incremental metadata before WAL initializes a new database header.
         if version == 0 {
+            self.connection.pragma_update(None, "auto_vacuum", 2)?;
+        }
+        self.connection.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=4194304;")?;
+        if version == 1 {
+            self.migration_backup(backup_budget)?;
+        }
+        if version < DATABASE_SCHEMA_VERSION {
             let transaction = self.connection.transaction()?;
-            transaction.execute_batch("CREATE TABLE sessions(id TEXT PRIMARY KEY, created_ns INTEGER NOT NULL, state TEXT NOT NULL, header TEXT NOT NULL);
-                CREATE TABLE observations(session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, target_id TEXT NOT NULL, segment INTEGER NOT NULL, epoch INTEGER NOT NULL, sequence INTEGER NOT NULL, completed_ns INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(session_id,target_id,segment,sequence));
-                CREATE TABLE events(id INTEGER PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, monotonic_ns INTEGER NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL);
-                CREATE INDEX observation_window ON observations(session_id,target_id,segment,epoch,sequence);
-                PRAGMA user_version=1;")?;
+            if version == 0 {
+                transaction.execute_batch(BASE_SCHEMA)?;
+            }
+            transaction.execute_batch("CREATE TABLE storage_policy(id INTEGER PRIMARY KEY CHECK(id=1),retention_days INTEGER NOT NULL CHECK(retention_days BETWEEN 1 AND 365),max_storage_mib INTEGER NOT NULL CHECK(max_storage_mib BETWEEN 16 AND 8192));
+            INSERT INTO storage_policy VALUES(1,7,512);
+            CREATE INDEX events_session ON events(session_id,id);
+            PRAGMA user_version=2;")?;
             transaction.commit()?;
         }
+        self.apply_page_limit()?;
         Ok(())
     }
     pub fn recover_interrupted(&self) -> Result<usize> {
@@ -198,8 +230,11 @@ impl Store {
             "UPDATE sessions SET state=?1 WHERE id=?2",
             params![state, session],
         )?;
-        self.connection
-            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")?;
+        if self.checkpoint_idle()? {
+            eprintln!(
+                "storage: final checkpoint deferred by an active reader; committed data remains in WAL"
+            );
+        }
         Ok(())
     }
     pub fn history(&self) -> Result<Vec<(String, String, u64)>> {
@@ -212,7 +247,33 @@ impl Store {
             })?
             .collect::<rusqlite::Result<_>>()?)
     }
+    /// Keep multi-query consumers consistent with concurrent idle retention.
+    pub fn read_snapshot<T, E>(
+        &self,
+        read: impl FnOnce(&Self) -> std::result::Result<T, E>,
+    ) -> std::result::Result<T, E>
+    where
+        E: From<StorageError>,
+    {
+        let snapshot = self
+            .connection
+            .unchecked_transaction()
+            .map_err(StorageError::from)?;
+        let result = read(self)?;
+        snapshot.commit().map_err(StorageError::from)?;
+        Ok(result)
+    }
     pub fn header(&self, session: &str) -> Result<SessionHeader> {
+        let state: String = self.connection.query_row(
+            "SELECT state FROM sessions WHERE id=?1",
+            [session],
+            |row| row.get(0),
+        )?;
+        if state == "purging" {
+            return Err(StorageError::Invalid(
+                "session has expired and retention cleanup is in progress".into(),
+            ));
+        }
         let json: String = self.connection.query_row(
             "SELECT header FROM sessions WHERE id=?1",
             [session],
@@ -405,29 +466,12 @@ impl Store {
         snapshot.commit()?;
         Ok(())
     }
-    pub fn prune(&self, cutoff_utc_ns: u64) -> Result<usize> {
-        Ok(self.connection.execute(
-            "DELETE FROM sessions WHERE state!='running' AND created_ns < ?1",
-            [sql_integer(cutoff_utc_ns)?],
-        )?)
-    }
     pub fn enforce_quota(&self) -> Result<()> {
-        if let Some(path) = &self.path {
-            let mut size = 0;
-            for suffix in ["", "-wal", "-shm"] {
-                let mut name = path.as_os_str().to_os_string();
-                name.push(suffix);
-                match std::fs::metadata(PathBuf::from(name)) {
-                    Ok(metadata) => size += metadata.len(),
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                    Err(error) => return Err(error.into()),
-                }
-            }
-            if size >= QUOTA_BYTES - 1024 * 1024 {
-                return Err(StorageError::Invalid(
-                    "storage quota reached; collection stopped without deleting evidence".into(),
-                ));
-            }
+        if self.path.is_some()
+            && self.disk_bytes()? + self.backup_bytes()?
+                >= self.policy()?.budget_bytes() - maintenance::RESERVE
+        {
+            return Err(StorageError::Invalid("storage quota reached; collection stopped. Run storage status/maintain or deliberately raise the limit; no live evidence was deleted".into()));
         }
         Ok(())
     }
@@ -444,7 +488,7 @@ impl Store {
 mod tests {
     use super::*;
     use diagnostic_model::{MonitorConfig, Outcome, Provenance, SendState};
-    fn header() -> SessionHeader {
+    pub(super) fn header() -> SessionHeader {
         SessionHeader {
             schema_version: 1,
             session_id: "synthetic-session".into(),
@@ -459,7 +503,7 @@ mod tests {
             },
         }
     }
-    fn observation() -> ProbeObservation {
+    pub(super) fn observation() -> ProbeObservation {
         ProbeObservation {
             target_id: "t0".into(),
             sequence: 0,
@@ -531,7 +575,7 @@ mod tests {
     fn future_schema_is_rejected_before_journal_changes() {
         let connection = Connection::open_in_memory().unwrap();
         connection
-            .pragma_update(None, "user_version", SCHEMA_VERSION + 1)
+            .pragma_update(None, "user_version", DATABASE_SCHEMA_VERSION + 1)
             .unwrap();
         let mut store = Store {
             connection,
@@ -542,7 +586,7 @@ mod tests {
             .connection
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, SCHEMA_VERSION + 1);
+        assert_eq!(version, DATABASE_SCHEMA_VERSION + 1);
     }
 
     #[test]

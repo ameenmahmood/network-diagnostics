@@ -8,8 +8,6 @@ use diagnostic_core::{
 use diagnostic_model::*;
 use diagnostic_storage::Store;
 use std::{
-    fs::OpenOptions,
-    os::windows::fs::OpenOptionsExt,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -94,23 +92,20 @@ pub async fn monitor(mut config: MonitorConfig, include_gateway: bool) -> AppRes
         config.validate()?;
     }
     let root = runtime_directory()?;
-    std::fs::create_dir_all(&root)?;
-    // Windows share_mode(0) is an OS-released per-user writer lock. The empty
-    // file may remain after crash; it is not interpreted as a stale PID lock.
-    let _lock = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .share_mode(0)
-        .open(root.join("monitor.lock"))?;
+    let _lock = crate::lock_runtime()?;
     let path = root.join("data/sessions.sqlite");
     let mut store = Store::open(&path)?;
     let recovered = store.recover_interrupted()?;
     if recovered > 0 {
         eprintln!("Marked {recovered} abandoned sessions interrupted.");
     }
-    store.prune(utc().saturating_sub(7 * 24 * 3600 * 1_000_000_000))?;
+    let maintenance = store.maintenance_step(utc())?;
+    if maintenance.data_rows_deleted > 0 || maintenance.more_expired_data {
+        println!(
+            "Startup retention: {} data rows removed; additional cleanup pending={}. Use storage maintain while idle for more.",
+            maintenance.data_rows_deleted, maintenance.more_expired_data
+        );
+    }
     store.enforce_quota()?;
     let session_id = format!("session-{:x}", utc());
     let header = SessionHeader {
@@ -122,6 +117,12 @@ pub async fn monitor(mut config: MonitorConfig, include_gateway: bool) -> AppRes
         config: config.clone(),
     };
     store.create_session(&header, utc())?;
+    store.event(
+        &session_id,
+        0,
+        "storage_policy",
+        &serde_json::to_value(store.policy()?)?,
+    )?;
     println!(
         "Live session {session_id}: {} explicit targets, {} ms interval, {} seconds. Ctrl-C stops collection.",
         config.targets.len(),
@@ -191,7 +192,7 @@ pub async fn monitor(mut config: MonitorConfig, include_gateway: bool) -> AppRes
             completion.missing_slots
         );
     }
-    summary(&Store::open(&path)?, &session_id)?;
+    Store::open_readonly(&path)?.read_snapshot(|store| summary(store, &session_id))?;
     Ok(())
 }
 

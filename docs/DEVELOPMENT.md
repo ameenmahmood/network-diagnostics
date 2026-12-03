@@ -6,7 +6,7 @@ Architecture/Phase 1 approved 2026-12-02. This is an internal Windows network-me
 
 Rust 1.100.1 workspace: portable typed model, bounded scheduler/rate budget, clock segmentation, RTT/timeout/jitter statistics and baseline-relative spike flags; Windows adapter/address/gateway discovery, per-destination source/next-hop selection, route-change notifications, event-based asynchronous IPv4/IPv6 ICMP on bounded workers; single-writer SQLite batches, transactional initialization, interrupted-session recovery, bounded session duration/storage and default redacted JSON/CSV export.
 
-CLI commands: `discover`, `monitor`, `history`, `summary`, `export`. No collection begins until `monitor` is explicitly invoked. No hostname resolution, payload capture, game integration, admin service, cloud, AI, OS changes or automated repairs. The summary explicitly reports root cause inconclusive because synchronized system/game evidence is not implemented.
+CLI commands: `discover`, `monitor`, `history`, `summary`, `export`, `storage status`, `storage configure`, `storage maintain`. No collection begins until `monitor` is explicitly invoked. No hostname resolution, payload capture, game integration, admin service, cloud, AI, OS changes or automated repairs. The summary explicitly reports root cause inconclusive because synchronized system/game evidence is not implemented.
 
 ## Isolated Windows toolchain
 
@@ -45,9 +45,19 @@ Default interval 1,000 ms, timeout 2,000 ms; interval allowed 1,000–60,000 ms,
 
 ## Storage, export and privacy
 
-Runtime DB: `%LOCALAPPDATA%\NetworkDiagnostic\data\sessions.sqlite`. A Windows exclusive-sharing lock prevents two monitor processes from writing/recovering each other's sessions. Local access uses inherited user-local filesystem permissions, not app-provided encryption. Abandoned Running sessions become Interrupted on the next monitor start under that lock.
+Runtime DB: `%LOCALAPPDATA%\NetworkDiagnostic\data\sessions.sqlite`. An exclusive OS file lock prevents concurrent monitor/configuration/maintenance writers from recovering each other's sessions. Local access uses inherited user-local filesystem permissions, not app-provided encryption. Abandoned Running sessions become Interrupted on the next monitor or maintenance/configuration start under that lock. History/summary/export/status open read-only and do not migrate/recover; summaries/exports use consistent read snapshots.
 
-Defaults in this prototype: seven-day completed-session pruning at monitor startup and a conservative fixed 512 MiB DB/WAL/SHM budget with a 1 MiB reserve. On quota or storage errors collection stops visibly; the original writer error is preserved. Automatic compaction, free-space forecasting, configurable retention/quota, pinning and the full flight-recorder policy are not implemented. Deleting rows need not shrink the DB; quota recovery/compaction needs further work. Do not represent these partial safeguards as the full proposed storage acceptance gate.
+Defaults: seven-day retention and 512 MiB storage budget. Configure 1–365 days and 16–8192 MiB; settings persist and apply at idle maintenance/startup. One startup step removes at most 256 expired observation/event rows and requests at most 64 reclaimed pages. `purging` sessions resume after restart and cannot be exported as intact. Use additional bounded idle steps when needed:
+
+```powershell
+& $nd storage status
+& $nd storage configure --retention-days 7 --max-storage-mib 512
+& $nd storage maintain --steps 16
+# Optional idle rebuild for legacy databases lacking incremental reclamation:
+& $nd storage maintain --steps 16 --compact
+```
+
+Database schema v2 migration and optional legacy rebuild require consistent safety backups plus working space within budget. Backups are retained and counted alongside DB/WAL/SHM, with a 2 MiB collection reserve; reducing the budget does not delete evidence automatically. Backups may retain expired data and can prevent quota recovery. On quota/storage errors collection stops visibly. Read-only status reports bytes, reusable allocation, pending expiration, reclamation capability and quota state; checkpoint deferral is explicit. SQLite rebuild cancellation is cooperative, not a hard wall-clock I/O deadline. See [storage policy and limits](STORAGE.md) before managing backups. Free-space forecasting, automatic backup lifecycle, pinning and full flight-recorder policy remain open; these safeguards do not complete the storage acceptance gate.
 
 JSON export uses a consistent SQLite read snapshot and defaults to omitting raw target addresses, route/device/interface details and free-text observation reasons; it preserves session-local target IDs, path epochs, timing/quality, outcomes and native error codes. CSV exports generated IDs and typed values only, with empty missing values; it does not export arbitrary text cells. `--include-sensitive` applies only to JSON and explicitly includes local endpoint/route identities. Exports are fully written and synced to a temporary sibling before an atomic no-overwrite hard link publishes the destination. Failed writes remove the temporary file and never expose a partial destination. Filesystems without hard-link support explicitly reject this operation; automatic fallback is not implemented.
 

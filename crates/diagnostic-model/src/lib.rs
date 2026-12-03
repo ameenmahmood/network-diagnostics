@@ -2,6 +2,8 @@
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 use thiserror::Error;
+mod storage;
+pub use storage::StoragePolicy;
 
 pub const SCHEMA_VERSION: u32 = 1;
 pub const MAX_TARGETS: usize = 4;

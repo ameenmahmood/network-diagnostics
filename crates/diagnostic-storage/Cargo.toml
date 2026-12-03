@@ -10,6 +10,7 @@ diagnostic-model = { path = "../diagnostic-model" }
 rusqlite.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+serde.workspace = true
 
 [lints]
 workspace = true
