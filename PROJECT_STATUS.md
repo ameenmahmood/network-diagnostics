@@ -24,7 +24,7 @@ This status-only follow-up records those verified outcomes; use `git log -1 --fo
 
 ## Current Phase 1 checks and Git outcome
 
-17 ordinary Rust tests pass; an additional explicit native IPv4/IPv6 loopback test passed. Three-second two-target CLI session persisted exactly three replies/target and exited cleanly. Strict Clippy/rustfmt pass; documentation checks pass for 30 Markdown files. SQLite regression coverage includes rollback/recovery, future/failed schema, simulated disk-full and integer overflow, redaction and CSV safety. Actual coordinator with synthetic timeout/fast targets demonstrates independent scheduling without real network traffic.
+18 ordinary Rust tests pass; an additional explicit native IPv4/IPv6 loopback test passed. Three-second two-target CLI session persisted exactly three replies/target and exited cleanly. Strict Clippy/rustfmt pass; documentation checks pass for 30 Markdown files. SQLite regression coverage includes rollback/recovery, future/failed schema, simulated disk-full and integer overflow, redaction and CSV safety. Actual coordinator with synthetic timeout/fast targets demonstrates independent scheduling without real network traffic.
 
 RustSec 0.23.0 audit: zero matching vulnerabilities/no warnings against DB commit `95ffa3a6ea9f8b8b614bc6c85eff2937f9cc758b`, checked 2026-12-02. Deterministic license inventory/source SBOM covers 56 third-party entries. Release build succeeds; actual local token was non-elevated. These are limited evidence, not broad OS/hardware/diagnostic accuracy claims.
 
@@ -34,7 +34,7 @@ Phase 1 implementation commit/push/hosted CI are being finalized. Latest foundat
 
 - Architecture approved and toolchain working; no current setup blocker.
 - Full Phase 1 acceptance remains open: multi-adapter/VPN/scoped IPv6, real suspend/denial/cancellation races, full quota/reclaim/export/import/replay hardening and long-duration validation. See the acceptance matrix.
-- Initial duration-shutdown panic was caught by end-to-end testing and fixed. Prototype storage limits are conservative/fixed; compaction and atomic export finalization remain known gaps.
+- Initial duration-shutdown panic was caught by end-to-end testing and fixed. Prototype storage limits are conservative/fixed; compaction and configuration remain known gaps; atomic no-overwrite export finalization now has regression coverage.
 - Legacy OS product label conflicts with build identity; exact edition/channel support is unresolved. See [environment inventory](docs/ENVIRONMENT.md).
 - Public repository requires strict staged-data review. No final source license selected.
 - OneDrive source synchronization can lock files; external build/cache/runtime paths are required in implementation.

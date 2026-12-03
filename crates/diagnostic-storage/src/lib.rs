@@ -23,6 +23,18 @@ pub enum StorageError {
 }
 type Result<T> = std::result::Result<T, StorageError>;
 
+pub enum FileFormat {
+    Json,
+    Csv,
+}
+
+struct TemporaryExport(PathBuf);
+impl Drop for TemporaryExport {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 fn sql_integer(value: u64) -> Result<i64> {
     i64::try_from(value)
         .map_err(|_| StorageError::Invalid("integer exceeds SQLite signed range".into()))
@@ -296,6 +308,60 @@ impl Store {
         snapshot.commit()?;
         Ok(())
     }
+    /// Publish a fully written export atomically without replacing any existing
+    /// path. A hard link provides no-clobber semantics on Windows and Unix.
+    /// Filesystems without hard-link support return an explicit error.
+    pub fn export_file(
+        &self,
+        session: &str,
+        output: &Path,
+        format: FileFormat,
+        include_sensitive: bool,
+    ) -> Result<()> {
+        use std::{
+            fs::OpenOptions,
+            io::BufWriter,
+            sync::atomic::{AtomicU64, Ordering},
+            time::{SystemTime, UNIX_EPOCH},
+        };
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        if include_sensitive && matches!(format, FileFormat::Csv) {
+            return Err(StorageError::Invalid(
+                "CSV exports never include sensitive fields".into(),
+            ));
+        }
+        self.header(session)?;
+        let parent = output
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| StorageError::Invalid("system clock predates export epoch".into()))?
+            .as_nanos();
+        let temporary_path = parent.join(format!(
+            ".network-diagnostic-export-{stamp:x}-{:x}.tmp",
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary_path)?;
+        let temporary = TemporaryExport(temporary_path);
+        let mut writer = BufWriter::new(file);
+        match format {
+            FileFormat::Json => self.export_json(session, &mut writer, include_sensitive)?,
+            FileFormat::Csv => self.export_csv(session, &mut writer)?,
+        }
+        writer.flush()?;
+        writer.get_ref().sync_all()?;
+        drop(writer);
+        std::fs::hard_link(&temporary.0, output)?;
+        // Only the exact temporary file created above is ever removed. If this
+        // fails, the complete destination remains valid and Drop retries cleanup.
+        std::fs::remove_file(&temporary.0)?;
+        Ok(())
+    }
     pub fn export_csv(&self, session: &str, out: &mut dyn Write) -> Result<()> {
         let snapshot = self.connection.unchecked_transaction()?;
         self.header(session)?;
@@ -542,5 +608,60 @@ mod tests {
             Err(StorageError::Invalid(_))
         ));
         assert!(store.observations(&h.session_id, "t0").unwrap().is_empty());
+    }
+
+    #[test]
+    fn atomic_export_never_overwrites_and_removes_failed_temporary_files() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let root = std::env::temp_dir().join(format!(
+            "nd-export-test-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let output = root.join("export.json");
+        let mut store = Store::memory().unwrap();
+        let h = header();
+        store.create_session(&h, 1).unwrap();
+        store.write_batch(&h.session_id, &[observation()]).unwrap();
+        store
+            .export_file(&h.session_id, &output, FileFormat::Json, false)
+            .unwrap();
+        let original = std::fs::read(&output).unwrap();
+        assert!(
+            store
+                .export_file(&h.session_id, &output, FileFormat::Json, false)
+                .is_err()
+        );
+        assert_eq!(std::fs::read(&output).unwrap(), original);
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+        assert!(
+            store
+                .export_file(
+                    "unknown",
+                    &root.join("absent.json"),
+                    FileFormat::Json,
+                    false
+                )
+                .is_err()
+        );
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+        store
+            .connection
+            .execute("UPDATE observations SET json='{}'", [])
+            .unwrap();
+        let failed_output = root.join("incomplete.json");
+        assert!(
+            store
+                .export_file(&h.session_id, &failed_output, FileFormat::Json, false)
+                .is_err()
+        );
+        assert!(!failed_output.exists());
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+        std::fs::remove_file(output).unwrap();
+        std::fs::remove_dir(root).unwrap();
     }
 }

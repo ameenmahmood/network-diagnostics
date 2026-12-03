@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use diagnostic_model::MonitorConfig;
 use diagnostic_storage::Store;
-use std::{fs::OpenOptions, io::BufWriter, net::IpAddr, path::PathBuf};
+use std::{net::IpAddr, path::PathBuf};
 
 #[cfg(windows)]
 mod monitor;
@@ -209,20 +209,11 @@ async fn run(cli: Cli) -> AppResult<()> {
             if !store.exists(&session)? {
                 return Err("session was not found".into());
             }
-            // Create-new prevents accidental overwrite, including the live DB.
-            let file = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&output)?;
-            let mut out = BufWriter::new(file);
-            let result = match format {
-                ExportFormat::Json => store.export_json(&session, &mut out, include_sensitive),
-                ExportFormat::Csv => store.export_csv(&session, &mut out),
+            let format = match format {
+                ExportFormat::Json => diagnostic_storage::FileFormat::Json,
+                ExportFormat::Csv => diagnostic_storage::FileFormat::Csv,
             };
-            result?;
-            use std::io::Write;
-            out.flush()?;
-            out.get_ref().sync_all()?;
+            store.export_file(&session, &output, format, include_sensitive)?;
             println!(
                 "Saved {} export to {}. Review the file before sharing.",
                 if include_sensitive {

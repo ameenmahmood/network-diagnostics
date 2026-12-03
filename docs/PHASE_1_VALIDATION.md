@@ -5,7 +5,7 @@ Updated 2026-12-02. **Internal functional prototype; full Phase 1 acceptance is 
 ## Checks performed
 
 - Rust 1.100.1 MSVC compilation/linking and release build succeeded using existing C++/SDK tooling and isolated external caches.
-- 17 ordinary Rust tests passed, covering configuration limits/missing values, statistics and gap jitter, baseline/route resets, clock jumps/gaps, no catch-up/rate budget, byte-order/scope conversion, status mapping, SQLite rollback/recovery, future schema/failed migration, simulated disk-full, integer overflow, export redaction/CSV safety, and the actual coordinator with independently delayed synthetic probes.
+- 18 ordinary Rust tests passed, covering configuration limits/missing values, statistics and gap jitter, baseline/route resets, clock jumps/gaps, no catch-up/rate budget, byte-order/scope conversion, status mapping, SQLite rollback/recovery, future schema/failed migration, simulated disk-full, integer overflow, export redaction/CSV safety, and the actual coordinator with independently delayed synthetic probes.
 - An additional explicit native loopback test passed for IPv4 and IPv6. A three-second two-target CLI session saved three replies per target and exited cleanly. An earlier end-to-end shutdown panic was found and fixed; no failed run was reported as completed.
 - rustfmt and strict Clippy passed. Documentation/CI checks are being finalized for the milestone commit.
 - Current locked dependency review: 56 third-party package entries, 61 total source components in the generated SBOM. RustSec cargo-audit 0.23.0 found zero matching vulnerabilities and no warnings against database commit `95ffa3a6ea9f8b8b614bc6c85eff2937f9cc758b` (1,596 advisories, updated 2026-12-02). No final product license was selected.
@@ -32,7 +32,7 @@ Do not publish raw addresses, interface identities, route snapshots, local DBs o
 | N7 clocks | Synthetic UTC adjustments/collection gaps produce segments without changing elapsed time; real suspend/resume validation pending |
 | N8 permissions/shutdown | Standard-user loopback and ordinary duration shutdown pass; denial handling/error mapping implemented, broader native cancellation/handle-leak races pending |
 | N9 storage | Transaction rollback, failed/future schema, simulated disk-full and crash-status recovery tests pass; quota/free-space/compaction/configuration and process-kill recovery matrix incomplete |
-| N10 export | JSON/CSV and consistent snapshot, default redaction tests pass; no importer yet; atomic output and broader redaction/round-trip tests pending |
+| N10 export | JSON/CSV and consistent snapshot, default redaction tests pass; no importer yet; atomic no-overwrite/failed-output cleanup test passes; broader redaction/round-trip tests pending |
 | N11 real comparison | Approved 30-minute run in progress; exact binary provenance recorded. Matched reference and final-version comparison still to be recorded |
 | N12 performance/soak | Passive self-resource sampling during the approved run; no final resource guarantee or 24-hour soak result. No game-impact validation |
 
