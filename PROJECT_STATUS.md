@@ -24,11 +24,11 @@ This status-only follow-up records those verified outcomes; use `git log -1 --fo
 
 ## Current Phase 1 checks and Git outcome
 
-18 ordinary Rust tests pass; an additional explicit native IPv4/IPv6 loopback test passed. Three-second two-target CLI session persisted exactly three replies/target and exited cleanly. Strict Clippy/rustfmt pass; documentation checks pass for 30 Markdown files. SQLite regression coverage includes rollback/recovery, future/failed schema, simulated disk-full and integer overflow, redaction and CSV safety. Actual coordinator with synthetic timeout/fast targets demonstrates independent scheduling without real network traffic.
+18 ordinary Rust tests pass; two explicit native integrations passed (IPv4/IPv6 loopback plus isolated actual CLI shutdown/export/crash recovery). Three-second two-target CLI session persisted exactly three replies/target and exited cleanly. Strict Clippy/rustfmt pass; documentation checks pass for 30 Markdown files. SQLite regression coverage includes rollback/recovery, future/failed schema, simulated disk-full and integer overflow, redaction and CSV safety. Actual coordinator with synthetic timeout/fast targets demonstrates independent scheduling without real network traffic.
 
 RustSec 0.23.0 audit: zero matching vulnerabilities/no warnings against DB commit `95ffa3a6ea9f8b8b614bc6c85eff2937f9cc758b`, checked 2026-12-02. Deterministic license inventory/source SBOM covers 56 third-party entries. Release build succeeds; actual local token was non-elevated. These are limited evidence, not broad OS/hardware/diagnostic accuracy claims.
 
-Phase 1 implementation commit/push/hosted CI are being finalized. Latest foundation handoff commit is `0a4f1d2`. Use Git history for the current implementation commit; do not infer push or hosted checks from local results.
+Implementation commit `02029d6`, atomic-export hardening `46847d4`, and corrected CI configuration `a2e5ee3` were pushed to `origin/codex/phase-1-network-cli`. [Hosted Windows/Linux/advisory CI passed for a2e5ee3](https://github.com/ameenmahmood/network-diagnostics/actions/runs/47036100328). [Draft PR #2](https://github.com/ameenmahmood/network-diagnostics/pull/2) is stacked on the foundation branch and remains unmerged. The initial Rust workflow was rejected before jobs due to an unsupported runner expression in job-level env; it was fixed and rerun successfully. Later native regression/result handoff commits are identified by Git history.
 
 ## Blockers, risks, known bugs
 

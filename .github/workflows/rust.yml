@@ -39,7 +39,7 @@ jobs:
         run: cargo test --workspace --locked
       - name: Windows native loopback (no external probes)
         if: runner.os == 'Windows'
-        run: cargo test -p collector-windows --locked native_loopback -- --ignored
+        run: cargo test --workspace --locked native_loopback -- --ignored
       - name: Dependency inventory matches lockfile
         if: runner.os == 'Linux'
         run: cargo metadata --format-version 1 --locked | python3 tools/dependency_inventory.py --check

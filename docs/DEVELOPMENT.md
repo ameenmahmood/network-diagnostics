@@ -19,7 +19,7 @@ The approved setup installed the official SHA256-verified rustup installer into 
 .\tools\dev.ps1 test --workspace --locked
 .\tools\dev.ps1 -CargoArgs @('fmt','--all','--','--check')
 .\tools\dev.ps1 -CargoArgs @('clippy','--workspace','--all-targets','--locked','--','-D','warnings')
-.\tools\dev.ps1 -CargoArgs @('test','-p','collector-windows','--locked','native_loopback','--','--ignored')
+.\tools\dev.ps1 -CargoArgs @('test','--workspace','--locked','native_loopback','--','--ignored')
 python -B tools/check_docs.py
 ```
 
