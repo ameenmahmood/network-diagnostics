@@ -38,9 +38,11 @@ Infrastructure target $0–25/month; no purchases, domains, paid subscriptions, 
 
 1. **2026-12-02: use `Network Project` (current workspace root)**, rather than creating the originally named `Network Diagnostic` folder or using the nested clone. Preserve the nested clone without modifications.
 2. **2026-12-02: “the public repo is fine.”** Continue with the existing public `ameenmahmood/network-diagnostics` repository. This overrides only the private-repository requirement, not data protection, licensing, release, or deployment restrictions.
+3. **2026-12-02: “approved and continue.”** Architecture and Phase 1 scope approved. The checksum-verified Rust toolchain was subsequently installed through approved execution in an isolated user-local directory, without global PATH changes.
+4. **2026-12-02: “Allow a 30-minute validation run.”** Low-rate gateway plus two explicitly named public-target validation approved. Raw diagnostics remain outside the repository. This is not permission for indefinite background monitoring, disruptive tests or a 24-hour external probe run.
 
 Normal Git setup, commits, safe fetch/pull, branches, pushes, documentation and CI are authorized. No repeated approval for ordinary implementation after scope approval. Destructive Git operations, visibility changes, scope/security/privacy/expense changes, system installations/elevation, disruptive diagnostics and releases require approval.
 
 ## Current review gate
 
-Deliver the initial feasibility/architecture report and Phase 1 plan, establish documentation/Git foundation, commit and push if connected. Present those concrete artifacts for review **before substantial application development**. Architecture has not yet been approved. See [report](FEASIBILITY_REPORT.md) and [roadmap](../ROADMAP.md).
+The initial feasibility/architecture foundation was delivered and approved. Proceed through Phase 1 incrementally, recording actual results and unmet acceptance gates. The [report](FEASIBILITY_REPORT.md) is the researched design baseline; [roadmap](../ROADMAP.md) and [project status](../PROJECT_STATUS.md) describe current execution.

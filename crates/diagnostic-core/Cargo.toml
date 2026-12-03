@@ -1,0 +1,12 @@
+[package]
+name = "diagnostic-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+diagnostic-model = { path = "../diagnostic-model" }
+
+[lints]
+workspace = true

@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-All decisions below are **Proposed** as of 2026-12-02. They are not owner-approved architecture or validated implementation. Mark Accepted only after review; record superseding decisions rather than silently rewriting accepted history.
+All decisions below were **Accepted as design direction** by the owner on 2026-12-02 (“approved and continue”). Acceptance does not establish implementation or hardware/performance validity. Desktop/privileged/Linux work remains deferred to its phase. Record superseding decisions rather than silently rewriting accepted history.
 
 - [0001 — Rust core and deferred Tauri UI](0001-technology-stack.md)
 - [0002 — SQLite local storage](0002-local-storage.md)

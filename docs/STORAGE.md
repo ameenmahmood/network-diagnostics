@@ -1,6 +1,6 @@
 # Proposed local storage and retention
 
-Status: design only. SQLite is recommended for the initial transactional workload; DuckDB is deferred for optional bulk analytics. No database currently exists.
+Status: accepted design, partially implemented. The initial SQLite session/observation/event schema, writer and exports exist; DuckDB remains deferred. Full migration backup, configurable retention/quota, free-space forecasting, compaction, recorder/pinning and import remain unimplemented. See DEVELOPMENT.md and PHASE_1_VALIDATION.md; do not interpret the proposals below as completed controls.
 
 ## Paths and synchronization
 

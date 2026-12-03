@@ -1,6 +1,6 @@
 # ADR 0005: Deterministic rules and evidence classifications
 
-Status: Proposed. Date: 2026-12-02.
+Status: Accepted as design direction by owner on 2026-12-02. Original proposal date: 2026-12-02. Implementation and validation are tracked separately.
 
 Context: useful diagnoses must be reproducible, inspectable and honest when telemetry is absent. Coincidence and ICMP policy can produce false blame.
 

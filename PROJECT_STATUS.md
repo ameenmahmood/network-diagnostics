@@ -1,18 +1,20 @@
 # Project status and handoff
 
-Updated 2026-12-02. Current phase: **Phase 0 foundation; architecture review pending**. Current branch: `codex/architecture-foundation`.
+Updated 2026-12-02. Current phase: **Phase 1 initial Windows network CLI; validation/hardening in progress**. Current branch: `codex/phase-1-network-cli`. Owner approved architecture/Phase 1 (“approved and continue”); do not ask for that approval again.
 
 ## Completed foundation
 
 Workspace/root and duplicate clone inspection; Git/remote/tool inventory; current primary-source feasibility and competitor research; all 26 requested report topics; architecture/model/storage/rule/security specifications; proposed ADRs, phased acceptance/validation strategy and agent continuity guidance. Root ignore/line-ending conventions and documentation checking/CI are included.
 
-Implemented functionality: documentation checker only. Application collectors, CLI/desktop, database, game capture, diagnostic rules, installer and cloud/AI are **not implemented**. No personal network monitoring, stress, packet capture or real-world root-cause diagnosis has been performed.
+Implemented: pinned Rust workspace; Windows interface/gateway and destination-specific route discovery; independent rate/concurrency-bounded IPv4/IPv6 ICMP; timing/quality/status model; clock segments, statistics and provisional spike flags; SQLite sessions, batching, recovery, history and JSON/CSV export with default identity redaction. See [development](docs/DEVELOPMENT.md) and [acceptance evidence](docs/PHASE_1_VALIDATION.md).
+
+Not implemented: full Phase 1 acceptance/hardening, desktop/installer, synchronized system/game collectors, causal rule engine, full flight recorder, cloud/AI or Linux collectors. No confirmed root-cause diagnosis. The explicitly approved 30-minute gateway/public-target run is in progress; raw telemetry/resource samples remain outside Git/OneDrive. No stress, capture, driver/VPN/security changes or disruptive tests.
 
 ## Owner decisions and authority
 
-Owner selected this `Network Project` root and accepted the existing public GitHub repository on 2026-12-02. The original named folder was absent. Existing nested `network-diagnostics/` clone stays ignored and untouched. Normal Git commits/pushes are authorized; no visibility change/final license/public software release/deployment/system installation is authorized. Architecture approval is still required before substantial application development.
+Owner selected this root, accepted the existing public GitHub repository and approved architecture/Phase 1 on 2026-12-02. The isolated checksum-verified Rust setup was subsequently approved/executed without changing global PATH. Normal Git commits/pushes remain authorized. No final project license/public software release/deployment/disruptive diagnostics authorized. The 30-minute live run does not authorize indefinite/24-hour external monitoring. Existing ignored nested clone remains untouched.
 
-## Current checks and Git outcome
+## Original foundation Git outcome
 
 Local checks passed: all 28 Markdown files passed UTF-8/newline/whitespace/fence/relative-link checks; checker positive/negative temporary fixtures passed; all 26 required report sections were confirmed; Git whitespace checks passed; ignore rules excluded the old clone, credentials, runtime DBs/captures and generated output. A limited pattern scan found no likely credential/private-key/IP-address patterns in the proposed files; this is not a secret-scanner security guarantee. External URL availability and heading fragments are outside the checker scope.
 
@@ -20,15 +22,23 @@ Foundation commit: `4759dd3081d561daba239dd48484cf7bf2829ac7` — `docs: establi
 
 This status-only follow-up records those verified outcomes; use `git log -1 --format=fuller` for the latest handoff commit hash. The working tree was clean after the foundation push; final handoff cleanliness/push is verified separately in the delivery message. The nested clone remained clean on main at `0b33b0a` and is ignored. No application or live diagnostic test was run. No application dependencies were installed or runtime telemetry collected.
 
+## Current Phase 1 checks and Git outcome
+
+17 ordinary Rust tests pass; an additional explicit native IPv4/IPv6 loopback test passed. Three-second two-target CLI session persisted exactly three replies/target and exited cleanly. Strict Clippy/rustfmt pass; documentation checks pass for 30 Markdown files. SQLite regression coverage includes rollback/recovery, future/failed schema, simulated disk-full and integer overflow, redaction and CSV safety. Actual coordinator with synthetic timeout/fast targets demonstrates independent scheduling without real network traffic.
+
+RustSec 0.23.0 audit: zero matching vulnerabilities/no warnings against DB commit `95ffa3a6ea9f8b8b614bc6c85eff2937f9cc758b`, checked 2026-12-02. Deterministic license inventory/source SBOM covers 56 third-party entries. Release build succeeds; actual local token was non-elevated. These are limited evidence, not broad OS/hardware/diagnostic accuracy claims.
+
+Phase 1 implementation commit/push/hosted CI are being finalized. Latest foundation handoff commit is `0a4f1d2`. Use Git history for the current implementation commit; do not infer push or hosted checks from local results.
+
 ## Blockers, risks, known bugs
 
-- Owner review of proposed architecture and Phase 1 scope is the implementation gate.
-- Rust/Cargo/rustup were not found; concrete tool setup needs approval. Existing C++/SDK/WebView2 directories are not proof of working compilation.
-- No product exists to diagnose bugs yet; API permissions, FFI cancellation, multi-adapter/VPN/IPv6 correctness, hardware/anti-cheat coverage and performance targets remain unverified.
+- Architecture approved and toolchain working; no current setup blocker.
+- Full Phase 1 acceptance remains open: multi-adapter/VPN/scoped IPv6, real suspend/denial/cancellation races, full quota/reclaim/export/import/replay hardening and long-duration validation. See the acceptance matrix.
+- Initial duration-shutdown panic was caught by end-to-end testing and fixed. Prototype storage limits are conservative/fixed; compaction and atomic export finalization remain known gaps.
 - Legacy OS product label conflicts with build identity; exact edition/channel support is unresolved. See [environment inventory](docs/ENVIRONMENT.md).
 - Public repository requires strict staged-data review. No final source license selected.
 - OneDrive source synchronization can lock files; external build/cache/runtime paths are required in implementation.
 
 ## Next task
 
-Review [feasibility](docs/FEASIBILITY_REPORT.md), [architecture](ARCHITECTURE.md) and [Phase 1 plan](docs/PHASE_1_PLAN.md). After approval, perform the concrete approved Rust setup and P1.0; follow the plan sequentially. Do not start the desktop, advanced helper, system stress, game tracing or cloud work from this handoff alone.
+Finish the approved 30-minute run and record sanitized aggregate/resource results; verify final-version smoke behavior and hosted CI, then continue open Phase 1 hardening gates. Do not start Phase 2, desktop, advanced helper, game tracing, stress or cloud work from this handoff alone. A 24-hour external run requires its own consent.

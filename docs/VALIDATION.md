@@ -1,6 +1,6 @@
 # Validation strategy
 
-Status: planned. Only documentation checks have run so far. No diagnostic accuracy, network collector, hardware, game or performance result is claimed.
+Status: strategy accepted; first network model/core/storage/coordinator tests and explicit native loopback checks now pass. A 30-minute live run was approved; current results and unmet gates are tracked in PHASE_1_VALIDATION.md. No cross-domain diagnostic accuracy, game or long-duration performance guarantee is claimed.
 
 ## Test layers and evidence
 

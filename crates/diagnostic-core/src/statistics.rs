@@ -1,0 +1,166 @@
+use diagnostic_model::{Outcome, ProbeObservation};
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Summary {
+    pub replies: u64,
+    pub timeouts: u64,
+    pub other: u64,
+    pub unreachable: u64,
+    pub local_errors: u64,
+    pub skipped: u64,
+    pub cancelled: u64,
+    pub unavailable: u64,
+    pub impaired: u64,
+    pub min_ms: Option<f64>,
+    pub mean_ms: Option<f64>,
+    pub median_ms: Option<f64>,
+    pub p95_ms: Option<f64>,
+    pub p99_ms: Option<f64>,
+    pub max_ms: Option<f64>,
+    pub timeout_rate: Option<f64>,
+    pub jitter_ms: Option<f64>,
+    pub jitter_pairs: u64,
+}
+
+/// Input must belong to one target/path/segment, in scheduled sequence order.
+/// Filtering excludes impaired observations but never joins across those gaps.
+pub fn summarize(observations: &[ProbeObservation], quality_filtered: bool) -> Summary {
+    let mut result = Summary::default();
+    let mut values = Vec::new();
+    let mut prior: Option<&ProbeObservation> = None;
+    let mut jitter_sum = 0.0;
+    for item in observations {
+        if item.scheduling_impaired {
+            result.impaired += 1;
+        }
+        if quality_filtered && item.scheduling_impaired {
+            prior = None;
+            continue;
+        }
+        match item.outcome {
+            Outcome::Reply => {
+                if let Some(rtt) = item.api_rtt_ms.filter(|v| v.is_finite() && *v >= 0.0) {
+                    result.replies += 1;
+                    values.push(rtt);
+                    if let Some(previous) = prior.filter(|p| {
+                        p.target_id == item.target_id
+                            && p.segment_id == item.segment_id
+                            && p.route_epoch == item.route_epoch
+                            && p.sequence.checked_add(1) == Some(item.sequence)
+                    }) {
+                        jitter_sum += (rtt - previous.api_rtt_ms.unwrap()).abs();
+                        result.jitter_pairs += 1;
+                    }
+                    prior = Some(item);
+                } else {
+                    result.other += 1;
+                    prior = None;
+                }
+            }
+            Outcome::Timeout => {
+                result.timeouts += 1;
+                prior = None;
+            }
+            _ => {
+                result.other += 1;
+                match item.outcome {
+                    Outcome::Unreachable => result.unreachable += 1,
+                    Outcome::LocalError => result.local_errors += 1,
+                    Outcome::Skipped => result.skipped += 1,
+                    Outcome::Cancelled => result.cancelled += 1,
+                    Outcome::TargetUnavailable => result.unavailable += 1,
+                    _ => {}
+                }
+                prior = None;
+            }
+        }
+    }
+    let denominator = result.replies + result.timeouts;
+    if denominator > 0 {
+        result.timeout_rate = Some(result.timeouts as f64 / denominator as f64);
+    }
+    if !values.is_empty() {
+        values.sort_by(f64::total_cmp);
+        result.min_ms = values.first().copied();
+        result.max_ms = values.last().copied();
+        result.mean_ms = Some(values.iter().sum::<f64>() / values.len() as f64);
+        result.median_ms = Some(median(&values));
+        result.p95_ms = Some(values[(95 * values.len()).div_ceil(100) - 1]);
+        result.p99_ms = Some(values[(99 * values.len()).div_ceil(100) - 1]);
+    }
+    if result.jitter_pairs > 0 {
+        result.jitter_ms = Some(jitter_sum / result.jitter_pairs as f64);
+    }
+    result
+}
+
+pub fn median(sorted: &[f64]) -> f64 {
+    let midpoint = sorted.len() / 2;
+    if sorted.len().is_multiple_of(2) {
+        (sorted[midpoint - 1] + sorted[midpoint]) / 2.0
+    } else {
+        sorted[midpoint]
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use diagnostic_model::SendState;
+    pub fn observation(sequence: u64, value: Option<f64>) -> ProbeObservation {
+        ProbeObservation {
+            target_id: "t0".into(),
+            sequence,
+            segment_id: 0,
+            route_epoch: 0,
+            scheduled_due_ns: sequence * 1_000_000_000,
+            dispatched_ns: Some(sequence * 1_000_000_000),
+            completed_ns: sequence * 1_000_000_000 + 100,
+            outcome: if value.is_some() {
+                Outcome::Reply
+            } else {
+                Outcome::Timeout
+            },
+            api_rtt_ms: value,
+            send_state: SendState::ApiSubmitted,
+            scheduling_impaired: false,
+            native_error: None,
+            reason: None,
+        }
+    }
+    #[test]
+    fn golden_denominators_percentiles_and_gap_jitter() {
+        let samples: Vec<_> = [Some(10.0), Some(20.0), None, Some(40.0), Some(50.0)]
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| observation(i as u64, v))
+            .collect();
+        let s = summarize(&samples, false);
+        assert_eq!(
+            (s.replies, s.timeouts, s.mean_ms, s.median_ms, s.p95_ms),
+            (4, 1, Some(30.0), Some(30.0), Some(50.0))
+        );
+        assert_eq!(
+            (s.timeout_rate, s.jitter_ms, s.jitter_pairs),
+            (Some(0.2), Some(10.0), 2)
+        );
+    }
+    #[test]
+    fn missing_is_not_zero_or_a_timeout_and_epochs_break_pairs() {
+        assert_eq!(summarize(&[], false).mean_ms, None);
+        let mut samples = vec![
+            observation(0, None),
+            observation(1, Some(0.0)),
+            observation(2, Some(10.0)),
+        ];
+        samples[0].outcome = Outcome::Skipped;
+        samples[2].route_epoch = 1;
+        let s = summarize(&samples, false);
+        assert_eq!(
+            (s.timeouts, s.other, s.timeout_rate, s.jitter_pairs),
+            (0, 1, Some(0.0), 0)
+        );
+        samples[1].scheduling_impaired = true;
+        assert_eq!(summarize(&samples, true).replies, 1);
+    }
+}

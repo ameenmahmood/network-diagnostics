@@ -1,0 +1,73 @@
+# Phase 1 development and CLI usage
+
+Architecture/Phase 1 approved 2026-12-02. This is an internal Windows network-measurement prototype, not the finished diagnostic product or a public software release.
+
+## Implemented
+
+Rust 1.100.1 workspace: portable typed model, bounded scheduler/rate budget, clock segmentation, RTT/timeout/jitter statistics and baseline-relative spike flags; Windows adapter/address/gateway discovery, per-destination source/next-hop selection, route-change notifications, event-based asynchronous IPv4/IPv6 ICMP on bounded workers; single-writer SQLite batches, transactional initialization, interrupted-session recovery, bounded session duration/storage and default redacted JSON/CSV export.
+
+CLI commands: `discover`, `monitor`, `history`, `summary`, `export`. No collection begins until `monitor` is explicitly invoked. No hostname resolution, payload capture, game integration, admin service, cloud, AI, OS changes or automated repairs. The summary explicitly reports root cause inconclusive because synchronized system/game evidence is not implemented.
+
+## Isolated Windows toolchain
+
+The approved setup installed the official SHA256-verified rustup installer into `%LOCALAPPDATA%\NetworkDiagnosticDev`. Process-local `RUSTUP_HOME`, `CARGO_HOME`, and `CARGO_TARGET_DIR` keep compiler/cache/build output outside OneDrive. No global PATH, security setting or OS configuration was changed. Existing MSVC build tools linked actual test and release executables successfully.
+
+`tools/dev.ps1` configures those process-local directories and invokes Cargo. It expects this isolated setup; it does not install tools automatically. System/tool installations still require approval. On another machine, use an approved equivalent setup and an external target directory. No macOS support work is included.
+
+```powershell
+.\tools\dev.ps1 build --release --locked
+.\tools\dev.ps1 test --workspace --locked
+.\tools\dev.ps1 -CargoArgs @('fmt','--all','--','--check')
+.\tools\dev.ps1 -CargoArgs @('clippy','--workspace','--all-targets','--locked','--','-D','warnings')
+.\tools\dev.ps1 -CargoArgs @('test','-p','collector-windows','--locked','native_loopback','--','--ignored')
+python -B tools/check_docs.py
+```
+
+PowerShell may consume a standalone `--` passed to a script. Use the explicit `-CargoArgs` array when Cargo needs that separator. Native loopback tests are ignored in the ordinary suite and must be invoked explicitly; they send only local-host probes. CI runs them separately on Windows. Linux CI tests portable code but does not implement or validate live Linux monitoring.
+
+## Run
+
+```powershell
+$nd = Join-Path $env:LOCALAPPDATA 'NetworkDiagnosticDev\target\release\network-diagnostic.exe'
+& $nd --help
+& $nd discover
+& $nd discover --for-target 127.0.0.1
+& $nd monitor --target 127.0.0.1 --target ::1 --duration 10
+& $nd history
+# Use an actual returned session ID in the following commands:
+& $nd summary SESSION_ID
+& $nd export SESSION_ID --output "$env:TEMP\diagnostic-session.json" --format json
+```
+
+Discovery output contains sensitive local configuration; do not commit it. External monitoring requires deliberately selected literal IPs. `--gateway` adds each selected external target's route next hop, without substituting a different router if the tunnel/path lacks one. Duplicate next hops are coalesced and all targets count toward the four-target cap. No gateway is hardcoded.
+
+Default interval 1,000 ms, timeout 2,000 ms; interval allowed 1,000–60,000 ms, timeout 100–2,000 ms, duration 1–86,400 seconds. At most two outstanding probes/target, eight globally, token bucket four starts/sec with burst four. Missed due slots become explicit `skipped_range` records, never catch-up traffic. Ctrl-C stops new launches and drains native requests before closing buffers/handles; cancellation is cooperative rather than freeing pending API buffers.
+
+## Storage, export and privacy
+
+Runtime DB: `%LOCALAPPDATA%\NetworkDiagnostic\data\sessions.sqlite`. A Windows exclusive-sharing lock prevents two monitor processes from writing/recovering each other's sessions. Local access uses inherited user-local filesystem permissions, not app-provided encryption. Abandoned Running sessions become Interrupted on the next monitor start under that lock.
+
+Defaults in this prototype: seven-day completed-session pruning at monitor startup and a conservative fixed 512 MiB DB/WAL/SHM budget with a 1 MiB reserve. On quota or storage errors collection stops visibly; the original writer error is preserved. Automatic compaction, free-space forecasting, configurable retention/quota, pinning and the full flight-recorder policy are not implemented. Deleting rows need not shrink the DB; quota recovery/compaction needs further work. Do not represent these partial safeguards as the full proposed storage acceptance gate.
+
+JSON export uses a consistent SQLite read snapshot and defaults to omitting raw target addresses, route/device/interface details and free-text observation reasons; it preserves session-local target IDs, path epochs, timing/quality, outcomes and native error codes. CSV exports generated IDs and typed values only, with empty missing values; it does not export arbitrary text cells. `--include-sensitive` applies only to JSON and explicitly includes local endpoint/route identities. Exports refuse overwrite. A failed write may leave an incomplete destination file, which must not be shared; atomic export finalization remains a hardening task.
+
+No import/replay command is exposed yet. Future imports need bounded strict parsers and independent consent for any new measurements; reading a recording must never execute it.
+
+## Measurement limitations and remaining work
+
+RTT is Windows API RTT with millisecond resolution, not input/game latency. Headline timeout rate uses reply+timeout only and is not asserted game or physical packet loss. Summaries group by target/clock segment/route epoch; jitter pairs never cross gaps. Due time, actual echo-API invocation time, completion and native RTT are distinct in the current implementation. Earlier validation snapshots timestamped worker entry just before native preparation; the run record identifies its exact binary and this refinement.
+
+Wire transmission and late network reply arrival remain unobserved. Native source binding does not prove VPN/compartment path selection; scoped link-local IPv6 CLI inputs are explicitly rejected until scope-aware input is implemented. Clock gaps are identified as possible resume/scheduling gaps rather than falsely confirmed sleep events. Event loss, suspend behavior, cancellation races and route/VPN behavior need broader controlled validation.
+
+Spike flags are provisional heuristics, not causal findings. Full anomaly episode coalescing, recorder windows, direct fault-domain rules, CPU/memory/disk/process/events, frame/game telemetry and cross-domain diagnosis remain later work. Exact current gates and evidence are in [Phase 1 validation](PHASE_1_VALIDATION.md).
+
+## Dependency checks
+
+Exact direct versions and Cargo.lock are committed. Generate/check the path-free license inventory and CycloneDX source SBOM:
+
+```powershell
+.\tools\dev.ps1 metadata --format-version 1 --locked | python -B tools/dependency_inventory.py
+.\tools\dev.ps1 metadata --format-version 1 --locked | python -B tools/dependency_inventory.py --check
+```
+
+The SBOM includes all Cargo-resolved packages, including target-specific/optional packages, and checksums; it is not a final shipped-binary inventory or license-notice bundle. The official RustSec auditor is installed only in the isolated development directory, with its release digest verified before use. CI downloads a checksum-pinned official auditor and checks the current advisory database. Audit success means no known matching advisories in that database, not proof of safety. [RustSec release](https://github.com/RustSec/rustsec/releases/tag/cargo-audit/v0.23.0).

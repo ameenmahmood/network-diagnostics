@@ -1,6 +1,6 @@
 # Phase 1 implementation plan for review
 
-**Not started. Architecture approval required.** Scope: a Windows standard-user CLI that collects route-aware, independently scheduled network observations and exports trustworthy sessions. This is an internal proof of concept, not the final gaming diagnostic MVP.
+**Approved and in progress, 2026-12-02.** Scope: a Windows standard-user CLI that collects route-aware, independently scheduled network observations and exports trustworthy sessions. The first functional slice is implemented. [Actual acceptance evidence and remaining gates](PHASE_1_VALIDATION.md) distinguish completion from unverified work. This is an internal proof of concept, not the final gaming diagnostic MVP.
 
 ## Deliverable and scope
 

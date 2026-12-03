@@ -1,0 +1,63 @@
+name: Rust checks
+
+on:
+  push:
+    branches: [main, 'codex/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      CARGO_TARGET_DIR: ${{ runner.temp }}/network-diagnostic-target
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Build and lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Deterministic and storage tests
+        run: cargo test --workspace --locked
+      - name: Windows native loopback (no external probes)
+        if: runner.os == 'Windows'
+        run: cargo test -p collector-windows --locked native_loopback -- --ignored
+      - name: Dependency inventory matches lockfile
+        if: runner.os == 'Linux'
+        run: cargo metadata --format-version 1 --locked | python3 tools/dependency_inventory.py --check
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Download checksum-pinned official RustSec auditor
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --location --retry 2 --output audit.tgz https://github.com/RustSec/rustsec/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz
+          echo 'b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59  audit.tgz' | sha256sum --check
+          mkdir audit
+          tar -xzf audit.tgz -C audit
+      - name: Check current advisory database
+        run: |
+          audit_binary=$(find "$RUNNER_TEMP/audit" -type f -name cargo-audit -print -quit)
+          "$audit_binary" audit --file Cargo.lock --deny warnings

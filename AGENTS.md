@@ -6,7 +6,7 @@ Read this file, README.md, PROJECT_STATUS.md, ROADMAP.md, and relevant design do
 
 ## Scope and current gate
 
-Build a commercial-quality, local-first diagnostic product for network and gaming problems. Root-cause investigation is the differentiator. Phase 0 is a documentation foundation. **Obtain architecture/Phase 1 review approval before substantial application development.** Approval of repository visibility is not architecture approval. All ADRs currently have Proposed status.
+Build a commercial-quality, local-first diagnostic product for network and gaming problems. Root-cause investigation is the differentiator. **The owner approved the architecture and Phase 1 scope on 2026-12-02 (“approved and continue”).** Proceed autonomously within Phase 1; do not request architecture approval again. ADRs are Accepted as design direction, not proof of implementation. Later major phases and changes still follow the review boundaries below.
 
 Implement incrementally after approval; do not start multiple major phases without justification. Rust CLI before desktop polish; Windows 11 first; future Linux abstractions; no macOS/mobile work. Keep account, cloud, AI, licensing services, subscriptions, invasive overlays, custom drivers, and automatic system changes deferred.
 
@@ -33,15 +33,18 @@ External AI/cloud telemetry requires explicit consent and a preview of transmitt
 
 ## Structure, conventions, and commands
 
-Current: root documentation, `docs/` specifications/ADRs, `tests/README.md`, `tools/check_docs.py`, documentation CI. Application directories in ARCHITECTURE.md are proposed, not scaffolded. No application dependencies or toolchain are pinned yet.
+Current: Rust workspace with `apps/cli`, `crates/diagnostic-model`, `diagnostic-core`, `collector-windows`, `diagnostic-storage`; documentation in `docs/`. Rust 1.100.1 and direct dependencies are pinned; Cargo.lock and a generated source SBOM are committed. The isolated Windows toolchain/cache/build output lives under `%LOCALAPPDATA%\NetworkDiagnosticDev`, with no global PATH modification. Use `tools/dev.ps1`; do not generate target output in OneDrive. See docs/DEVELOPMENT.md.
 
 Current verification:
 
 ```powershell
 python tools/check_docs.py
 git diff --check
+.\tools\dev.ps1 test --workspace --locked
+.\tools\dev.ps1 -CargoArgs @('fmt','--all','--','--check')
+.\tools\dev.ps1 -CargoArgs @('clippy','--workspace','--all-targets','--locked','--','-D','warnings')
 ```
 
-Future implementation should pin toolchain and lockfiles, use rustfmt/clippy and meaningful unit/integration/replay tests, add Windows build CI, and retain portable core tests on Linux. Do not claim synthetic tests validate Windows APIs, hardware, anti-cheat, live network behavior, or overhead.
+Windows CI builds/lints/tests the workspace and separately runs opt-in loopback tests; Linux CI tests portable code and explicitly does not validate Linux collectors. Do not claim synthetic tests validate hardware, anti-cheat, live network behavior, or overhead. Live targets require explicit consent. A 30-minute gateway + two-public-target validation run was approved on 2026-12-02; this does not authorize continuous or 24-hour external probing automatically.
 
 Update PROJECT_STATUS.md, CHANGELOG.md, and affected specs after substantial work. Record current branch, meaningful files, actual checks/results, latest relevant commit, push outcome, uncommitted changes, limitations, and next task. Avoid self-referential commit hashes: identify the foundation commit by subject and obtain its hash through Git. Cite current primary sources for technical decisions and recheck licenses before adoption.

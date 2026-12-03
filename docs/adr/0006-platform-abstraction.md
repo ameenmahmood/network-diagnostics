@@ -1,6 +1,6 @@
 # ADR 0006: Capability-driven platform collectors
 
-Status: Proposed. Date: 2026-12-02.
+Status: Accepted as design direction by owner on 2026-12-02. Original proposal date: 2026-12-02. Implementation and validation are tracked separately.
 
 Context: Windows is first, Linux later; telemetry sources and permissions differ substantially. A lowest-common-denominator model would lose useful diagnostics, while Windows types in shared logic would obstruct portability.
 

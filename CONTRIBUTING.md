@@ -1,6 +1,6 @@
 # Development conventions
 
-Read [AGENTS.md](AGENTS.md) and [PROJECT_STATUS.md](PROJECT_STATUS.md) before changes. The architecture proposal requires owner review before implementation.
+Read [AGENTS.md](AGENTS.md) and [PROJECT_STATUS.md](PROJECT_STATUS.md) before changes. Architecture/Phase 1 were approved on 2026-12-02; continue within that scope. Use the [development guide](docs/DEVELOPMENT.md) for pinned Rust commands and external build paths.
 
 Use a focused `codex/<topic>` branch and Conventional Commits. A single stable main branch plus short-lived branches is sufficient. Fetch and inspect remote changes before pushing; reconcile safely and never force-push. Ordinary commits/pushes are authorized. PRs are appropriate for substantial work; do not automatically merge review-required work.
 

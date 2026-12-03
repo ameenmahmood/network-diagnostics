@@ -1,0 +1,20 @@
+[package]
+name = "network-diagnostic"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+diagnostic-model = { path = "../../crates/diagnostic-model" }
+diagnostic-core = { path = "../../crates/diagnostic-core" }
+diagnostic-storage = { path = "../../crates/diagnostic-storage" }
+clap.workspace = true
+tokio.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+collector-windows = { path = "../../crates/collector-windows" }
+
+[lints]
+workspace = true

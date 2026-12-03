@@ -1,6 +1,6 @@
 # Security and privacy model
 
-Status: initial design review, not a security certification. No monitoring application or privileged helper exists yet. No private vulnerability-reporting channel is configured; do not publish secrets or personal diagnostics in public issues. Establish a private contact before external user testing.
+Status: initial internal Rust network CLI implemented; threat-model controls below remain partly planned and are not a security certification. No privileged helper/desktop/cloud/updater exists. No private vulnerability-reporting channel is configured; do not publish secrets or personal diagnostics in public issues. Establish a private contact before external user testing. See [implementation limits](docs/DEVELOPMENT.md) and [validation](docs/PHASE_1_VALIDATION.md).
 
 ## Assets and trust boundaries
 

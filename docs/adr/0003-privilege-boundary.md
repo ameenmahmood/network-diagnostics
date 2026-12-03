@@ -1,6 +1,6 @@
 # ADR 0003: Standard user first and separate advanced helper
 
-Status: Proposed. Date: 2026-12-02.
+Status: Accepted as design direction by owner on 2026-12-02. Original proposal date: 2026-12-02. Implementation and validation are tracked separately.
 
 Context: many baseline measurements should work without admin, while some trace/channel/provider operations require privileges. A powerful renderer/helper interface creates escalation risk.
 
