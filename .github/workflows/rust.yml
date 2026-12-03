@@ -23,7 +23,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     env:
-      CARGO_TARGET_DIR: ${{ runner.temp }}/network-diagnostic-target
+      # A literal sibling path is valid before runner contexts are available.
+      CARGO_TARGET_DIR: ../network-diagnostic-target
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
