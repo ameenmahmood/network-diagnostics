@@ -1,0 +1,52 @@
+# Existing duplicate clone: preserve locally; never embed as another repository.
+/network-diagnostics/
+
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.cer
+.aws/
+.codex/
+
+# Dependencies, caches, and generated builds (prefer paths outside OneDrive)
+target/
+node_modules/
+dist/
+build/
+.cache/
+.pytest_cache/
+__pycache__/
+*.pyc
+coverage/
+*.tsbuildinfo
+
+# Private runtime data, captures, and exports; synthetic fixtures use JSON/CSV.
+runtime/
+telemetry/
+exports/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.log
+*.etl
+*.pcap
+*.pcapng
+*.dmp
+
+# Local editor and OS state
+.vs/
+.idea/
+.vscode/
+Thumbs.db
+Desktop.ini
+*.tmp
+*.bak
+~$*
