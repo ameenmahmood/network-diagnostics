@@ -41,7 +41,7 @@ $nd = Join-Path $env:LOCALAPPDATA 'NetworkDiagnosticDev\target\release\network-d
 
 Discovery output contains sensitive local configuration; do not commit it. External monitoring requires deliberately selected literal IPs. `--gateway` adds each selected external target's route next hop, without substituting a different router if the tunnel/path lacks one. Duplicate next hops are coalesced and all targets count toward the four-target cap. No gateway is hardcoded.
 
-Default interval 1,000 ms, timeout 2,000 ms; interval allowed 1,000–60,000 ms, timeout 100–2,000 ms, duration 1–86,400 seconds. At most two outstanding probes/target, eight globally, token bucket four starts/sec with burst four. Missed due slots become explicit `skipped_range` records, never catch-up traffic. Ctrl-C stops new launches and drains native requests before closing buffers/handles; cancellation is cooperative rather than freeing pending API buffers.
+Default interval 1,000 ms, timeout 2,000 ms; interval allowed 1,000–60,000 ms, timeout 100–2,000 ms, duration 1–86,400 seconds. At most two outstanding probes/target, eight globally, token bucket four starts/sec with burst four. Missed due slots become explicit `skipped_range` records, never catch-up traffic. Ctrl-C stops new launches and drains native requests before closing buffers/handles; cancellation is cooperative rather than freeing pending API buffers. Queued workers recheck the duration deadline before submitting a probe. Terminal collector gaps become skipped ranges and explicit session-end metadata; sessions with missing due slots are marked interrupted. Legacy sessions lacking end metadata display coverage unknown.
 
 ## Storage, export and privacy
 

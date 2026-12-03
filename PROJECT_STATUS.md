@@ -1,6 +1,6 @@
 # Project status and handoff
 
-Updated 2026-12-02. Current phase: **Phase 1 initial Windows network CLI; validation/hardening in progress**. Current branch: `codex/phase-1-network-cli`. Owner approved architecture/Phase 1 (“approved and continue”); do not ask for that approval again.
+Updated 2026-12-03. Current phase: **Phase 1 initial Windows network CLI; validation/hardening in progress**. Current branch: `codex/phase-1-network-cli`. Owner approved architecture/Phase 1 (“approved and continue”); do not ask for that approval again.
 
 ## Completed foundation
 
@@ -8,7 +8,7 @@ Workspace/root and duplicate clone inspection; Git/remote/tool inventory; curren
 
 Implemented: pinned Rust workspace; Windows interface/gateway and destination-specific route discovery; independent rate/concurrency-bounded IPv4/IPv6 ICMP; timing/quality/status model; clock segments, statistics and provisional spike flags; SQLite sessions, batching, recovery, history and JSON/CSV export with default identity redaction. See [development](docs/DEVELOPMENT.md) and [acceptance evidence](docs/PHASE_1_VALIDATION.md).
 
-Not implemented: full Phase 1 acceptance/hardening, desktop/installer, synchronized system/game collectors, causal rule engine, full flight recorder, cloud/AI or Linux collectors. No confirmed root-cause diagnosis. The explicitly approved 30-minute gateway/public-target run is in progress; raw telemetry/resource samples remain outside Git/OneDrive. No stress, capture, driver/VPN/security changes or disruptive tests.
+Not implemented: full Phase 1 acceptance/hardening, desktop/installer, synchronized system/game collectors, causal rule engine, full flight recorder, cloud/AI or Linux collectors. No confirmed root-cause diagnosis. The approved gateway/public-target run ended with partial coverage after a long collection pause (1,678 observations per target in the planned 1,800-slot window). Its detailed measurements and 159 self-resource samples remain local outside Git/OneDrive. It is not a completed uninterrupted 30-minute acceptance run. No stress, capture, driver/VPN/security changes or disruptive tests.
 
 ## Owner decisions and authority
 
@@ -24,7 +24,7 @@ This status-only follow-up records those verified outcomes; use `git log -1 --fo
 
 ## Current Phase 1 checks and Git outcome
 
-18 ordinary Rust tests pass; two explicit native integrations passed (IPv4/IPv6 loopback plus isolated actual CLI shutdown/export/crash recovery). Three-second two-target CLI session persisted exactly three replies/target and exited cleanly. Strict Clippy/rustfmt pass; documentation checks pass for 30 Markdown files. SQLite regression coverage includes rollback/recovery, future/failed schema, simulated disk-full and integer overflow, redaction and CSV safety. Actual coordinator with synthetic timeout/fast targets demonstrates independent scheduling without real network traffic.
+21 ordinary Rust tests pass; two explicit native integrations passed (IPv4/IPv6 loopback plus isolated actual CLI shutdown/export/crash recovery). Three-second two-target CLI session persisted exactly three replies/target and exited cleanly. Strict Clippy/rustfmt pass; documentation checks pass for 30 Markdown files. SQLite regression coverage includes rollback/recovery, future/failed schema, simulated disk-full and integer overflow, redaction and CSV safety. Actual coordinator with synthetic timeout/fast targets demonstrates independent scheduling without real network traffic.
 
 RustSec 0.23.0 audit: zero matching vulnerabilities/no warnings against DB commit `95ffa3a6ea9f8b8b614bc6c85eff2937f9cc758b`, checked 2026-12-02. Deterministic license inventory/source SBOM covers 56 third-party entries. Release build succeeds; actual local token was non-elevated. These are limited evidence, not broad OS/hardware/diagnostic accuracy claims.
 
@@ -34,11 +34,11 @@ Implementation commit `02029d6`, atomic-export hardening `46847d4`, and correcte
 
 - Architecture approved and toolchain working; no current setup blocker.
 - Full Phase 1 acceptance remains open: multi-adapter/VPN/scoped IPv6, real suspend/denial/cancellation races, full quota/reclaim/export/import/replay hardening and long-duration validation. See the acceptance matrix.
-- Initial duration-shutdown panic was caught by end-to-end testing and fixed. Prototype storage limits are conservative/fixed; compaction and configuration remain known gaps; atomic no-overwrite export finalization now has regression coverage.
+- Initial duration-shutdown panic was caught by end-to-end testing and fixed. A real terminal collection pause exposed a missing-tail accounting bug; the current code records tail gaps/end coverage, marks incomplete sessions interrupted and prevents queued probes after deadline. Pure and actual-coordinator regressions pass; the legacy recording remains unchanged and is labeled coverage unknown by current summary code. Prototype storage limits are conservative/fixed; compaction and configuration remain known gaps; atomic no-overwrite export finalization now has regression coverage.
 - Legacy OS product label conflicts with build identity; exact edition/channel support is unresolved. See [environment inventory](docs/ENVIRONMENT.md).
 - Public repository requires strict staged-data review. No final source license selected.
 - OneDrive source synchronization can lock files; external build/cache/runtime paths are required in implementation.
 
 ## Next task
 
-Finish the approved 30-minute run and record sanitized aggregate/resource results; verify final-version smoke behavior and hosted CI, then continue open Phase 1 hardening gates. Do not start Phase 2, desktop, advanced helper, game tracing, stress or cloud work from this handoff alone. A 24-hour external run requires its own consent.
+Finalize the terminal-gap fix/CI and preserve the local partial-run analysis, then continue open Phase 1 hardening gates. Obtain explicit consent for a replacement external run or 24-hour external soak; do not silently repeat the original traffic window. Do not start Phase 2, desktop, advanced helper, game tracing, stress or cloud work from this handoff alone. A 24-hour external run requires its own consent.

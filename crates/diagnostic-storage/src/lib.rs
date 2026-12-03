@@ -220,6 +220,10 @@ impl Store {
         )?;
         Ok(serde_json::from_str(&json)?)
     }
+    pub fn end_metadata(&self, session: &str) -> Result<Option<serde_json::Value>> {
+        let value:Option<String>=self.connection.query_row("SELECT json FROM events WHERE session_id=?1 AND kind='session_end' ORDER BY id DESC LIMIT 1",[session],|row|row.get(0)).optional()?;
+        Ok(value.map(|text| serde_json::from_str(&text)).transpose()?)
+    }
     pub fn observations(&self, session: &str, target: &str) -> Result<Vec<ProbeObservation>> {
         let mut statement = self.connection.prepare("SELECT json FROM observations WHERE session_id=?1 AND target_id=?2 ORDER BY segment,epoch,sequence LIMIT 86401")?;
         let mut result = Vec::new();

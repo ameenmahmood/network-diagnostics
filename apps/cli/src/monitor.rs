@@ -54,6 +54,9 @@ enum WriteMessage {
     Event(u64, String, serde_json::Value),
     Stop(bool),
 }
+struct CollectionEnd {
+    missing_slots: u64,
+}
 
 fn elapsed(origin: Instant) -> u64 {
     origin.elapsed().as_nanos().min(u64::MAX as u128) as u64
@@ -174,13 +177,20 @@ pub async fn monitor(mut config: MonitorConfig, include_gateway: bool) -> AppRes
     let result = collect(&config, &sender, Arc::new(WindowsBackend)).await;
     // Never leave the writer running after handing back the CLI. Stop normally
     // waits for its bounded queue to drain; on failure channel drop interrupts.
-    let stop_result = sender.send(WriteMessage::Stop(result.is_err()));
+    let interrupted = result.as_ref().map_or(true, |end| end.missing_slots > 0);
+    let stop_result = sender.send(WriteMessage::Stop(interrupted));
     drop(sender);
     let writer_result = writer.join().map_err(|_| "storage writer panicked")?;
     writer_result?;
-    result?;
+    let completion = result?;
     stop_result.map_err(|_| "storage writer stopped early")?;
     println!("Session saved: {session_id}");
+    if completion.missing_slots > 0 {
+        println!(
+            "Incomplete sampling coverage: {} due slots were not measured. These gaps are not packet loss; session marked interrupted.",
+            completion.missing_slots
+        );
+    }
     summary(&Store::open(&path)?, &session_id)?;
     Ok(())
 }
@@ -189,7 +199,7 @@ async fn collect<B: ProbeBackend>(
     config: &MonitorConfig,
     sender: &SyncSender<WriteMessage>,
     backend: Arc<B>,
-) -> AppResult<()> {
+) -> AppResult<CollectionEnd> {
     let origin = Instant::now();
     let mut schedule = Schedule::new(config.targets.len(), config.interval_ms * 1_000_000);
     let mut budget = LaunchBudget::default();
@@ -223,6 +233,9 @@ async fn collect<B: ProbeBackend>(
     tokio::pin!(stop_signal);
     let mut stop = false;
     let mut fatal: Option<String> = None;
+    let mut stop_horizon = None;
+    let mut stop_reason = "duration";
+    let mut missing_slots = 0u64;
     loop {
         if stop && tasks.is_empty() {
             break;
@@ -231,6 +244,7 @@ async fn collect<B: ProbeBackend>(
             signal=&mut stop_signal, if !stop=>{
                 if let Err(error)=signal {fatal=Some(format!("Ctrl-C listener failed: {error}"));}
                 stop=true;stopped.store(true,Ordering::Release);
+                stop_horizon=Some(elapsed(origin).min(config.duration_seconds*1_000_000_000));stop_reason="user_stop";
             }
             completed=tasks.join_next(),if !tasks.is_empty()=>{
                 match completed.unwrap() {
@@ -247,14 +261,14 @@ async fn collect<B: ProbeBackend>(
             }
             _=tick.tick(),if !stop=>{
                 let before=elapsed(origin);let wall=utc();let now=elapsed(origin);
-                if now >= config.duration_seconds*1_000_000_000 {stop=true;stopped.store(true,Ordering::Release);continue;}
                 if let Some(anchor)=clock.sample(now,wall,now-before) {
                     send(sender,WriteMessage::Event(now,"clock_anchor".into(),serde_json::to_value(anchor)?))?;
                 }
+                if now >= config.duration_seconds*1_000_000_000 {stop_horizon=Some(config.duration_seconds*1_000_000_000);stop=true;stopped.store(true,Ordering::Release);continue;}
                 if watch.as_ref().is_some_and(|result|result.as_ref().is_ok_and(|watch|watch.changed())) {send(sender,WriteMessage::Event(now,"route_change_notification".into(),serde_json::json!({"refresh":"before next per-destination probe"})))?;}
                 for due in schedule.poll(now) {
                     let index=due.target;let id=format!("t{index}");
-                    if due.missed>0 {send(sender,WriteMessage::Event(now,"skipped_range".into(),serde_json::json!({"target_id":id,"first_sequence":due.first_missed_sequence,"count":due.missed,"reason":"collector_wake_gap"})))?;}
+                    if due.missed>0 {missing_slots+=due.missed;send(sender,WriteMessage::Event(now,"skipped_range".into(),serde_json::json!({"target_id":id,"first_sequence":due.first_missed_sequence,"count":due.missed,"reason":"collector_wake_gap"})))?;}
                     let route_result=backend.route(config.targets[index]);
                     let route=route_result.as_ref().ok().cloned();
                     if routes[index]!=route {epochs[index]+=1;routes[index]=route.clone();send(sender,WriteMessage::Event(now,"route".into(),serde_json::json!({"target_id":id,"epoch":epochs[index],"route":route})))?;}
@@ -263,9 +277,9 @@ async fn collect<B: ProbeBackend>(
                         observation.outcome=Outcome::TargetUnavailable;observation.reason=Some(route_result.unwrap_err().to_string());send(sender,WriteMessage::Observation(observation))?;continue;
                     };
                     if in_flight[index]>=2 || tasks.len()>=8 || !budget.take(now) {observation.reason=Some("probe_concurrency_or_rate_limit".into());send(sender,WriteMessage::Observation(observation))?;continue;}
-                    in_flight[index]+=1;let target=config.targets[index];let timeout=config.timeout_ms;let stop_flag=stopped.clone();let worker_backend=backend.clone();
+                    in_flight[index]+=1;let target=config.targets[index];let timeout=config.timeout_ms;let stop_flag=stopped.clone();let worker_backend=backend.clone();let deadline_ns=config.duration_seconds*1_000_000_000;
                     tasks.spawn_blocking(move||{
-                        if stop_flag.load(Ordering::Acquire) {observation.outcome=Outcome::Cancelled;observation.completed_ns=elapsed(origin);return (index,observation,None);}
+                        if stop_flag.load(Ordering::Acquire)||elapsed(origin)>=deadline_ns {observation.outcome=Outcome::Cancelled;observation.completed_ns=elapsed(origin);return (index,observation,None);}
                         observation.dispatched_ns=Some(elapsed(origin));
                         observation.scheduling_impaired|=observation.dispatched_ns.unwrap().saturating_sub(observation.scheduled_due_ns)>=100_000_000;
                         let result=worker_backend.probe(target,&route,timeout);observation.completed_ns=elapsed(origin);
@@ -277,14 +291,39 @@ async fn collect<B: ProbeBackend>(
                 }
             }
         }
+        if stop && stop_horizon.is_none() {
+            stop_horizon = Some(elapsed(origin).min(config.duration_seconds * 1_000_000_000));
+            stop_reason = "collector_error";
+        }
         if stop && tasks.is_empty() {
             break;
         }
     }
+    let now = elapsed(origin);
+    let horizon = stop_horizon.unwrap_or(now.min(config.duration_seconds * 1_000_000_000));
+    for range in schedule.finish(horizon) {
+        missing_slots += range.count;
+        send(
+            sender,
+            WriteMessage::Event(
+                now,
+                "skipped_range".into(),
+                serde_json::json!({"target_id":format!("t{}",range.target),"first_sequence":range.first_sequence,"count":range.count,"reason":"session_end_collection_gap"}),
+            ),
+        )?;
+    }
+    send(
+        sender,
+        WriteMessage::Event(
+            now,
+            "session_end".into(),
+            serde_json::json!({"stop_reason":stop_reason,"stop_horizon_ns":horizon,"actual_end_ns":now,"expected_slots_per_target":horizon.div_ceil(config.interval_ms*1_000_000),"missing_due_slots":missing_slots,"coverage_complete":missing_slots==0}),
+        ),
+    )?;
     if let Some(error) = fatal {
         Err(error.into())
     } else {
-        Ok(())
+        Ok(CollectionEnd { missing_slots })
     }
 }
 
@@ -369,5 +408,51 @@ mod tests {
                 .filter(|item| item.target_id == "t0")
                 .all(|item| item.outcome == Outcome::Timeout || item.outcome == Outcome::Skipped)
         );
+    }
+
+    struct BlockingRouteBackend {
+        calls: std::sync::atomic::AtomicUsize,
+        probes: std::sync::atomic::AtomicUsize,
+    }
+    impl ProbeBackend for BlockingRouteBackend {
+        fn route(
+            &self,
+            target: std::net::IpAddr,
+        ) -> Result<RouteInfo, collector_windows::NativeError> {
+            if self.calls.fetch_add(1, Ordering::AcqRel) == 1 {
+                std::thread::sleep(Duration::from_secs(4));
+            }
+            SyntheticBackend.route(target)
+        }
+        fn probe(
+            &self,
+            target: std::net::IpAddr,
+            route: &RouteInfo,
+            timeout: u32,
+        ) -> Result<collector_windows::ProbeReply, collector_windows::NativeError> {
+            self.probes.fetch_add(1, Ordering::AcqRel);
+            SyntheticBackend.probe(target, route, timeout)
+        }
+    }
+    #[tokio::test]
+    async fn terminal_collection_pause_records_tail_and_does_not_launch_after_deadline() {
+        let config = MonitorConfig {
+            targets: vec!["192.0.2.2".parse().unwrap()],
+            interval_ms: 1000,
+            timeout_ms: 2000,
+            duration_seconds: 3,
+        };
+        let backend = Arc::new(BlockingRouteBackend {
+            calls: std::sync::atomic::AtomicUsize::new(0),
+            probes: std::sync::atomic::AtomicUsize::new(0),
+        });
+        let (sender, receiver) = sync_channel(4096);
+        let result = collect(&config, &sender, backend.clone()).await.unwrap();
+        drop(sender);
+        assert_eq!(result.missing_slots, 1);
+        assert_eq!(backend.probes.load(Ordering::Acquire), 1);
+        let messages: Vec<_> = receiver.into_iter().collect();
+        assert!(messages.iter().any(|message|matches!(message,WriteMessage::Event(_,kind,value) if kind=="session_end" && value["coverage_complete"]==false && value["missing_due_slots"]==1)));
+        assert!(messages.iter().any(|message|matches!(message,WriteMessage::Event(_,kind,value) if kind=="skipped_range" && value["reason"]=="session_end_collection_gap" && value["first_sequence"]==2)));
     }
 }

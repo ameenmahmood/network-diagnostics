@@ -7,6 +7,13 @@ pub struct Due {
     pub first_missed_sequence: u64,
 }
 
+#[derive(Debug, PartialEq)]
+pub struct SkippedRange {
+    pub target: usize,
+    pub first_sequence: u64,
+    pub count: u64,
+}
+
 pub struct Schedule {
     interval_ns: u64,
     next: Vec<u64>,
@@ -39,6 +46,28 @@ impl Schedule {
                 };
                 *next = current.saturating_add(1);
                 Some(due)
+            })
+            .collect()
+    }
+    /// Account for every due slot strictly before the collection's stop horizon.
+    /// This must run even when the first wake after a gap is past the deadline.
+    pub fn finish(&mut self, end_ns: u64) -> Vec<SkippedRange> {
+        let expected = end_ns.div_ceil(self.interval_ns);
+        self.next
+            .iter_mut()
+            .enumerate()
+            .filter_map(|(target, next)| {
+                let count = expected.saturating_sub(*next);
+                if count == 0 {
+                    return None;
+                }
+                let range = SkippedRange {
+                    target,
+                    first_sequence: *next,
+                    count,
+                };
+                *next = expected;
+                Some(range)
             })
             .collect()
     }
@@ -98,5 +127,28 @@ mod tests {
         assert!(budget.take(250_000_000));
         assert!(!budget.take(250_000_001));
         assert!(budget.take(60_000_000_000));
+    }
+    #[test]
+    fn terminal_pause_accounts_for_unobserved_tail_without_sending_catchup() {
+        let mut schedule = Schedule::new(3, 1_000_000_000);
+        for second in 0..1678 {
+            assert_eq!(schedule.poll(second * 1_000_000_000).len(), 3);
+        }
+        let ranges = schedule.finish(1800 * 1_000_000_000);
+        assert_eq!(ranges.len(), 3);
+        assert!(
+            ranges
+                .iter()
+                .all(|range| range.first_sequence == 1678 && range.count == 122)
+        );
+        assert!(schedule.finish(1800 * 1_000_000_000).is_empty());
+    }
+    #[test]
+    fn normal_stop_and_intentional_early_stop_have_no_invented_tail() {
+        let mut schedule = Schedule::new(1, 1_000_000_000);
+        schedule.poll(0);
+        schedule.poll(1_000_000_000);
+        assert!(schedule.finish(1_500_000_000).is_empty());
+        assert!(schedule.finish(2_000_000_000).is_empty());
     }
 }

@@ -97,6 +97,16 @@ fn summary(store: &Store, session: &str) -> AppResult<()> {
         "Session {session}; provenance={:?}; ICMP API observations only",
         header.provenance
     );
+    if let Some(end) = store.end_metadata(session)? {
+        println!(
+            "Scheduler coverage: missing due slots={}; explicit skipped/unavailable outcomes are reported separately.",
+            end["missing_due_slots"]
+        );
+    } else {
+        println!(
+            "Scheduler coverage: unknown (legacy session has no end-coverage record). Sample counts do not establish full configured duration."
+        );
+    }
     for target in 0..header.config.targets.len() {
         let id = format!("t{target}");
         let items = store.observations(session, &id)?;
