@@ -1,6 +1,6 @@
 use diagnostic_model::{Outcome, ProbeObservation};
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 pub struct Summary {
     pub replies: u64,
     pub timeouts: u64,

@@ -47,6 +47,11 @@ enum Command {
     },
     /// Show method/route-specific reply statistics and inconclusive limitations.
     Summary { session: String },
+    /// Validate a bounded JSON export and recompute summaries offline. Sends no probes.
+    Replay {
+        #[arg(long)]
+        input: PathBuf,
+    },
     /// Save a local export. Default JSON redacts IP/device/interface identities.
     Export {
         session: String,
@@ -332,6 +337,17 @@ async fn run(cli: Cli) -> AppResult<()> {
         }
         Command::Storage { command } => storage_command(command)?,
         Command::Summary { session } => store()?.read_snapshot(|store| summary(store, &session))?,
+        Command::Replay { input } => {
+            let file = std::fs::File::open(input)?;
+            if !file.metadata()?.is_file() {
+                return Err("replay input must be a regular JSON file".into());
+            }
+            let recording = diagnostic_model::recording::Recording::from_reader(file)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&diagnostic_core::replay::analyze(&recording))?
+            );
+        }
         Command::Export {
             session,
             output,

@@ -2,6 +2,8 @@
 
 ## Unreleased — 2026-12-03
 
+- Internal 0.1.2: bounded read-only JSON loading/replay with strict typed events, duplicate/schema/size/depth/record limits, cross-record schedule/coverage reconciliation and deterministic per-path raw/filtered summaries. Added synthetic and actual-export round-trip/privacy/hostile-input tests; native loopback lifecycle now replays its export. Default exports remove capability reasons and replace unknown payloads with redacted markers. Persistent catalog import and anomaly/rule replay remain deferred.
+- Owner accepted and merged foundation PR #1 and CLI/storage PR #2 into main; post-merge Windows/Linux/documentation/advisory CI passed. This acceptance does not close the remaining Phase 1 evidence gates.
 - Internal 0.1.1: persisted retention/quota commands, database schema v2 with consistent safety backups, bounded resumable expiration/incremental reclamation and explicit cancellable idle legacy rebuild. Unified writer locking; read-only inspection and consistent summaries. Added synthetic recovery/quota/reader-contention and CLI lock regressions. Backups remain retained/counted; free-space forecasting and the complete storage gate remain open.
 - Preserved the partial real-network recording after a long collection pause. Fixed terminal skipped-slot accounting, explicit end coverage/interrupted state, legacy coverage labeling and queued-worker deadline enforcement, with synthetic regressions. No replacement external run was started.
 

@@ -2,6 +2,7 @@
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 use thiserror::Error;
+pub mod recording;
 mod storage;
 pub use storage::StoragePolicy;
 
@@ -16,6 +17,7 @@ pub struct ValidationError(pub String);
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MonitorConfig {
+    #[serde(deserialize_with = "recording::targets")]
     pub targets: Vec<IpAddr>,
     pub interval_ms: u64,
     pub timeout_ms: u32,
@@ -28,15 +30,7 @@ impl MonitorConfig {
         if self.targets.is_empty() || self.targets.len() > MAX_TARGETS {
             return fail("supply one to four explicit IP targets");
         }
-        if !(1_000..=60_000).contains(&self.interval_ms) {
-            return fail("interval must be between 1000 and 60000 ms");
-        }
-        if !(100..=2_000).contains(&self.timeout_ms) {
-            return fail("timeout must be between 100 and 2000 ms");
-        }
-        if !(1..=MAX_SESSION_SECONDS).contains(&self.duration_seconds) {
-            return fail("duration must be between 1 and 86400 seconds");
-        }
+        validate_probe_timing(self.interval_ms, self.timeout_ms, self.duration_seconds)?;
         for (index, target) in self.targets.iter().enumerate() {
             if target.is_unspecified() || target.is_multicast() {
                 return fail("unspecified and multicast destinations are not diagnostic targets");
@@ -59,6 +53,29 @@ impl MonitorConfig {
         }
         Ok(())
     }
+}
+
+pub fn validate_probe_timing(
+    interval_ms: u64,
+    timeout_ms: u32,
+    duration_seconds: u64,
+) -> Result<(), ValidationError> {
+    if !(1_000..=60_000).contains(&interval_ms) {
+        return Err(ValidationError(
+            "interval must be between 1000 and 60000 ms".into(),
+        ));
+    }
+    if !(100..=2_000).contains(&timeout_ms) {
+        return Err(ValidationError(
+            "timeout must be between 100 and 2000 ms".into(),
+        ));
+    }
+    if !(1..=MAX_SESSION_SECONDS).contains(&duration_seconds) {
+        return Err(ValidationError(
+            "duration must be between 1 and 86400 seconds".into(),
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

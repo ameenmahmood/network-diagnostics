@@ -21,6 +21,8 @@ Protect local telemetry (addresses, endpoints, process/device/user identities, c
 
 ## Operational policy
 
+Implemented Phase 1 boundary: [offline replay](docs/RECORDING_REPLAY.md) accepts bounded regular JSON files only, with strict fields/events, depth/count/byte limits, sanitized parser errors and schedule/coverage reconciliation. It never resolves embedded addresses/paths, writes imports to runtime storage or executes data. Its report omits imported identity/free-text fields. Archives, manifests and persistent catalog import are deferred; broad fuzzing remains open. Synthetic hostile-input tests are not a security certification.
+
 Standard-user application by default. Elevation only for a specifically needed approved advanced operation, never the whole UI. Do not automatically add group memberships, install services/drivers, change firewall/antivirus/network settings, roll drivers back, disable updates, or modify games. No game memory, hooks, DLL injection, anti-cheat bypass, keyboard history or unauthorized interception. A manual lag shortcut records activation only.
 
 No routine packet payload capture. Pktmon/ETW/advanced trace research is deferred, scoped and consent-based; collect the narrowest data for the shortest duration with measured overhead. Denial is a supported state, not a reason to bypass protections.

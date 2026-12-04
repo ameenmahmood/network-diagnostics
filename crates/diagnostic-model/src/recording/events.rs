@@ -1,0 +1,181 @@
+use super::*;
+use crate::{ClockAnchor, RouteInfo, StoragePolicy};
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Event {
+    pub monotonic_ns: u64,
+    kind: Kind,
+    data: Box<RawValue>,
+}
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Kind {
+    ClockAnchor,
+    Route,
+    RouteChangeNotification,
+    Capability,
+    Anomaly,
+    SkippedRange,
+    SessionEnd,
+    StoragePolicy,
+    RedactedEvent,
+}
+
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct EndCoverage {
+    pub stop_reason: String,
+    pub stop_horizon_ns: u64,
+    pub actual_end_ns: u64,
+    pub expected_slots_per_target: u64,
+    pub missing_due_slots: u64,
+    pub coverage_complete: bool,
+}
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gap {
+    pub target_id: String,
+    pub first_sequence: u64,
+    pub count: u64,
+    reason: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Route {
+    target_id: String,
+    epoch: u64,
+    route: Option<RouteInfo>,
+    route_available: Option<bool>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Notification {
+    refresh: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Capability {
+    route_notifications: String,
+    reason: Option<String>,
+    fallback: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Anomaly {
+    target_id: String,
+    sequence: u64,
+    kind: String,
+    confidence: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Redacted {
+    details_redacted: bool,
+}
+
+impl Event {
+    pub(super) fn validate(
+        &self,
+        redacted: bool,
+        targets: usize,
+    ) -> Result<(Option<EndCoverage>, Option<Gap>)> {
+        // Parse into strict DTOs directly from raw JSON. Duplicate/unknown fields
+        // remain detectable, including inside nested data; no Value intermediary.
+        match self.kind {
+            Kind::ClockAnchor => {
+                let anchor: ClockAnchor = parse(&self.data)?;
+                require(
+                    anchor.monotonic_ns == self.monotonic_ns
+                        && anchor.utc_unix_ns <= i64::MAX as u64
+                        && anchor.uncertainty_ns <= MAX_ELAPSED_NS
+                        && text(&anchor.reason, 128),
+                    "invalid clock anchor",
+                )?;
+            }
+            Kind::Route => {
+                let route: Route = parse(&self.data)?;
+                require(
+                    target(&route.target_id, targets) && route.epoch <= i64::MAX as u64,
+                    "invalid route reference",
+                )?;
+                require(
+                    if redacted {
+                        route.route.is_none() && route.route_available.is_some()
+                    } else {
+                        route.route_available.is_none()
+                    },
+                    "route redaction contradicts bundle",
+                )?;
+            }
+            Kind::RouteChangeNotification => {
+                let notification: Notification = parse(&self.data)?;
+                require(
+                    text(&notification.refresh, 128),
+                    "invalid route notification",
+                )?;
+            }
+            Kind::Capability => {
+                let capability: Capability = parse(&self.data)?;
+                require(
+                    capability.route_notifications == "unavailable"
+                        && text(&capability.fallback, 256)
+                        && capability.reason.as_ref().is_none_or(|v| text(v, 512)),
+                    "invalid capability",
+                )?;
+                require(
+                    !redacted || capability.reason.is_none(),
+                    "redacted capability contains free text",
+                )?;
+            }
+            Kind::Anomaly => {
+                let anomaly: Anomaly = parse(&self.data)?;
+                require(
+                    target(&anomaly.target_id, targets)
+                        && anomaly.sequence < 86_400
+                        && text(&anomaly.kind, 128)
+                        && anomaly.confidence == "inconclusive",
+                    "invalid recorded anomaly",
+                )?;
+            }
+            Kind::SkippedRange => {
+                let gap: Gap = parse(&self.data)?;
+                require(
+                    target(&gap.target_id, targets)
+                        && matches!(
+                            gap.reason.as_str(),
+                            "collector_wake_gap" | "session_end_collection_gap"
+                        )
+                        && gap.first_sequence <= self.monotonic_ns / 1_000_000_000,
+                    "invalid skipped range",
+                )?;
+                return Ok((None, Some(gap)));
+            }
+            Kind::SessionEnd => {
+                let end: EndCoverage = parse(&self.data)?;
+                require(
+                    matches!(
+                        end.stop_reason.as_str(),
+                        "duration" | "user_stop" | "collector_error"
+                    ) && end.actual_end_ns == self.monotonic_ns,
+                    "invalid session end",
+                )?;
+                return Ok((Some(end), None));
+            }
+            Kind::StoragePolicy => {
+                let policy: StoragePolicy = parse(&self.data)?;
+                policy
+                    .validate()
+                    .map_err(|_| RecordingError::Invalid("invalid recorded storage policy"))?;
+            }
+            Kind::RedactedEvent => {
+                let data: Redacted = parse(&self.data)?;
+                require(
+                    redacted && data.details_redacted,
+                    "invalid redacted event marker",
+                )?;
+            }
+        }
+        Ok((None, None))
+    }
+}

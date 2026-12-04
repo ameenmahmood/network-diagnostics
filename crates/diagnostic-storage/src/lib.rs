@@ -353,10 +353,25 @@ impl Store {
                 row.get::<_, String>(2)?,
             ))
         })? {
-            let (ns, kind, json) = row?;
+            let (ns, mut kind, json) = row?;
             let value: serde_json::Value = serde_json::from_str(&json)?;
             let value = if !include_sensitive && kind == "route" {
                 serde_json::json!({"target_id":value["target_id"],"epoch":value["epoch"],"route_available":!value["route"].is_null()})
+            } else if !include_sensitive && kind == "capability" {
+                serde_json::json!({"route_notifications":value["route_notifications"],"fallback":value["fallback"]})
+            } else if !include_sensitive
+                && !matches!(
+                    kind.as_str(),
+                    "clock_anchor"
+                        | "route_change_notification"
+                        | "anomaly"
+                        | "skipped_range"
+                        | "session_end"
+                        | "storage_policy"
+                )
+            {
+                kind = "redacted_event".into();
+                serde_json::json!({"details_redacted":true})
             } else {
                 value
             };

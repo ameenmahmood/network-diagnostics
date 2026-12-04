@@ -49,6 +49,8 @@ $nd = Join-Path $env:LOCALAPPDATA 'NetworkDiagnosticDev\target\release\network-d
 
 Data is stored in `%LOCALAPPDATA%\NetworkDiagnostic\data\sessions.sqlite`. Use `summary SESSION_ID` and `export SESSION_ID --output PATH --format json` (or `csv`). Export defaults to redacted data and refuses to overwrite existing files; JSON `--include-sensitive` is an explicit local-save opt-in. Review exports before sharing. See [development guide](docs/DEVELOPMENT.md), [acceptance evidence](docs/PHASE_1_VALIDATION.md) and [storage](docs/STORAGE.md).
 
+`replay --input PATH` validates a bounded JSON export and recomputes statistics offline without creating runtime data or starting probes. It preserves unknown redacted identities and labels source claims separately from replay results. See [recording replay and limits](docs/RECORDING_REPLAY.md).
+
 Storage defaults to seven days and 512 MiB. `storage configure --retention-days 7 --max-storage-mib 512` saves policy; `storage maintain --steps 16` performs bounded idle cleanup. Legacy rebuilds require explicit `--compact` and backup/working space. Retained migration backups count toward quota and can contain expired data; see the storage guide for limits.
 
 ## Documentation
