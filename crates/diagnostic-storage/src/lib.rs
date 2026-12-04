@@ -4,12 +4,19 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::{
     io::Write,
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 use thiserror::Error;
 
 mod maintenance;
 pub use maintenance::{MaintenanceReport, StorageStatus};
+mod backups;
+mod space;
+pub use backups::{
+    BackupEntry, BackupInventory, BackupPrunePolicy, BackupPruneReport, BackupValidation,
+};
+pub use space::{SPACE_FLOOR_BYTES, SpaceStatus};
 pub const DATABASE_SCHEMA_VERSION: u32 = 2;
 const BASE_SCHEMA:&str="CREATE TABLE sessions(id TEXT PRIMARY KEY, created_ns INTEGER NOT NULL, state TEXT NOT NULL, header TEXT NOT NULL);
 CREATE TABLE observations(session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, target_id TEXT NOT NULL, segment INTEGER NOT NULL, epoch INTEGER NOT NULL, sequence INTEGER NOT NULL, completed_ns INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(session_id,target_id,segment,sequence));
@@ -26,6 +33,20 @@ pub enum StorageError {
     Io(#[from] std::io::Error),
     #[error("{0}")]
     Invalid(String),
+    #[error(
+        "available volume space {available_bytes} bytes is below the required reserve {required_bytes} bytes; persistence paused"
+    )]
+    LowSpace {
+        available_bytes: u64,
+        required_bytes: u64,
+    },
+    #[error(
+        "available volume space is unavailable ({reason:?}, native error {native_error:?}); guarded operation refused"
+    )]
+    SpaceUnavailable {
+        reason: diagnostic_model::SpaceFailure,
+        native_error: Option<u32>,
+    },
 }
 type Result<T> = std::result::Result<T, StorageError>;
 
@@ -58,15 +79,37 @@ fn read_integer(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> 
 pub struct Store {
     connection: Connection,
     path: Option<PathBuf>,
+    space_probe: Option<Arc<dyn diagnostic_model::SpaceProbe>>,
 }
 
 impl Store {
+    /// Unguarded portable embedding API. Product writers use `open_guarded`;
+    /// missing providers remain explicit in status, never fabricated zeroes.
     pub fn open(path: &Path) -> Result<Self> {
         Self::open_with_backup_budget(path, 512)
     }
     /// A deliberately increased configuration budget may make room for a
     /// consistent migration snapshot; policy is saved separately after opening.
     pub fn open_with_backup_budget(path: &Path, max_storage_mib: u32) -> Result<Self> {
+        Self::open_options(path, max_storage_mib, None)
+    }
+    /// Product writers supply the platform probe before any migration backup.
+    pub fn open_guarded(
+        path: &Path,
+        max_storage_mib: u32,
+        probe: Arc<dyn diagnostic_model::SpaceProbe>,
+    ) -> Result<Self> {
+        Self::open_options(path, max_storage_mib, Some(probe))
+    }
+    pub fn with_space_probe(mut self, probe: Arc<dyn diagnostic_model::SpaceProbe>) -> Self {
+        self.space_probe = Some(probe);
+        self
+    }
+    fn open_options(
+        path: &Path,
+        max_storage_mib: u32,
+        space_probe: Option<Arc<dyn diagnostic_model::SpaceProbe>>,
+    ) -> Result<Self> {
         let policy = diagnostic_model::StoragePolicy {
             max_storage_mib,
             ..Default::default()
@@ -81,6 +124,7 @@ impl Store {
         let mut result = Self {
             connection,
             path: Some(path.into()),
+            space_probe,
         };
         result.initialize_with_budget(policy.budget_bytes())?;
         Ok(result)
@@ -90,6 +134,7 @@ impl Store {
         let mut value = Self {
             connection: Connection::open_in_memory()?,
             path: None,
+            space_probe: None,
         };
         value.initialize()?;
         Ok(value)
@@ -138,6 +183,7 @@ impl Store {
         )?)
     }
     pub fn create_session(&self, header: &SessionHeader, utc_ns: u64) -> Result<()> {
+        self.enforce_quota()?;
         header
             .config
             .validate()
@@ -483,12 +529,12 @@ impl Store {
     }
     pub fn enforce_quota(&self) -> Result<()> {
         if self.path.is_some()
-            && self.disk_bytes()? + self.backup_bytes()?
+            && self.disk_bytes()?.saturating_add(self.backup_bytes()?)
                 >= self.policy()?.budget_bytes() - maintenance::RESERVE
         {
             return Err(StorageError::Invalid("storage quota reached; collection stopped. Run storage status/maintain or deliberately raise the limit; no live evidence was deleted".into()));
         }
-        Ok(())
+        self.require_space(maintenance::RESERVE, SPACE_FLOOR_BYTES)
     }
     pub fn exists(&self, session: &str) -> Result<bool> {
         Ok(self
@@ -595,6 +641,7 @@ mod tests {
         let mut store = Store {
             connection,
             path: None,
+            space_probe: None,
         };
         assert!(matches!(store.initialize(), Err(StorageError::Invalid(_))));
         let version: u32 = store
@@ -613,6 +660,7 @@ mod tests {
         let mut store = Store {
             connection,
             path: None,
+            space_probe: None,
         };
         assert!(store.initialize().is_err());
         let count: i64 = store

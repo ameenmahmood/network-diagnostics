@@ -1,12 +1,12 @@
 use super::*;
 use crate::tests::{header, observation};
 
-struct Fixture {
-    root: PathBuf,
-    path: PathBuf,
+pub(crate) struct Fixture {
+    pub(crate) root: PathBuf,
+    pub(crate) path: PathBuf,
 }
 impl Fixture {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let root = std::env::temp_dir().canonicalize().unwrap().join(format!(
             "nd-storage-{}-{}",
             std::process::id(),
@@ -19,7 +19,7 @@ impl Fixture {
         let path = root.join("sessions.sqlite");
         Self { root, path }
     }
-    fn legacy(&self) {
+    pub(crate) fn legacy(&self) {
         let connection = Connection::open(&self.path).unwrap();
         connection.execute_batch(BASE_SCHEMA).unwrap();
         connection.pragma_update(None, "user_version", 1).unwrap();

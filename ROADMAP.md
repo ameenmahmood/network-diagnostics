@@ -1,6 +1,6 @@
 # Development roadmap
 
-Updated 2026-12-04. Phase 0 was delivered and architecture/Phase 1 approved. The Windows CLI, bounded storage/replay and bounded route-worker/cooperative shutdown hardening are implemented. Synthetic route/stop evidence improves the corpus; full Phase 1 acceptance remains open, including real adapter/VPN/native cancellation, free-volume/backup lifecycle, persistent import, broad fuzzing and recovery/soak validation. Phase 2+ has not begun. The broad MVP is split into independently useful internal releases and is not a promise to implement every metric on all hardware.
+Updated 2026-12-04. Phase 0 was delivered and architecture/Phase 1 approved. The Windows CLI, bounded storage/replay, route-worker/cooperative shutdown hardening, Windows free-volume guard and explicit bounded backup pruning are implemented. Synthetic evidence improves the corpus; full Phase 1 acceptance remains open, including real adapter/VPN/native cancellation, disk-full/power-loss recovery, persistent import, broad fuzzing and soak validation. Phase 2+ has not begun. The broad MVP is split into independently useful internal releases and is not a promise to implement every metric on all hardware.
 
 ## Phases, dependencies and gates
 

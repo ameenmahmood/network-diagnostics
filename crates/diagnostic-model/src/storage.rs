@@ -1,6 +1,31 @@
 use crate::ValidationError;
 use serde::{Deserialize, Serialize};
 
+/// A point-in-time read for the caller's usable volume space, never a reservation.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum SpaceReading {
+    Available {
+        available_bytes: u64,
+    },
+    Unavailable {
+        reason: SpaceFailure,
+        native_error: Option<u32>,
+    },
+}
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SpaceFailure {
+    NotConfigured,
+    Unsupported,
+    InvalidPath,
+    Denied,
+    Io,
+}
+pub trait SpaceProbe: Send + Sync {
+    fn sample(&self, directory: &std::path::Path) -> SpaceReading;
+}
+
 /// User-local retention policy. Session wire-schema version is independent of
 /// the database schema used to persist these settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

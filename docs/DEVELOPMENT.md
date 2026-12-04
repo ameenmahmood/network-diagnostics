@@ -6,7 +6,7 @@ Architecture/Phase 1 approved 2026-12-02. This is an internal Windows network-me
 
 Rust 1.100.1 workspace: portable typed model, bounded scheduler/rate budget, clock segmentation, RTT/timeout/jitter statistics and baseline-relative spike flags; Windows adapter/address/gateway discovery, destination-specific routing on bounded workers, route-change notifications, event-based IPv4 and synchronous IPv6 ICMP on independent bounded workers; single-writer SQLite batches, transactional initialization, interrupted-session recovery, bounded session duration/storage and default redacted JSON/CSV export.
 
-CLI commands: `discover`, `monitor`, `history`, `summary`, `export`, `replay`, `storage status`, `storage configure`, `storage maintain`. No collection begins until `monitor` is explicitly invoked. No hostname resolution, payload capture, game integration, admin service, cloud, AI, OS changes or automated repairs. The summary explicitly reports root cause inconclusive because synchronized system/game evidence is not implemented.
+CLI commands: `discover`, `monitor`, `history`, `summary`, `export`, `replay`, `storage status`, `storage configure`, `storage maintain`, `storage backups list/prune`. No collection begins until `monitor` is explicitly invoked. No hostname resolution, payload capture, game integration, admin service, cloud, AI, OS changes or automated repairs. The summary explicitly reports root cause inconclusive because synchronized system/game evidence is not implemented.
 
 ## Isolated Windows toolchain
 
@@ -60,9 +60,16 @@ Defaults: seven-day retention and 512 MiB storage budget. Configure 1–365 days
 & $nd storage maintain --steps 16
 # Optional idle rebuild for legacy databases lacking incremental reclamation:
 & $nd storage maintain --steps 16 --compact
+# Inspect, then preview removal of old excess safety copies (no deletion):
+& $nd storage backups list
+& $nd storage backups prune --keep-latest 2 --older-than-days 30 --max-delete 16
+# Deliberate removal using the same policy recomputed at execution:
+& $nd storage backups prune --keep-latest 2 --older-than-days 30 --max-delete 16 --apply
 ```
 
-Database schema v2 migration and optional legacy rebuild require consistent safety backups plus working space within budget. Backups are retained and counted alongside DB/WAL/SHM, with a 2 MiB collection reserve; reducing the budget does not delete evidence automatically. Backups may retain expired data and can prevent quota recovery. On quota/storage errors collection stops visibly. Read-only status reports bytes, reusable allocation, pending expiration, reclamation capability and quota state; checkpoint deferral is explicit. SQLite rebuild cancellation is cooperative, not a hard wall-clock I/O deadline. See [storage policy and limits](STORAGE.md) before managing backups. Free-space forecasting, automatic backup lifecycle, pinning and full flight-recorder policy remain open; these safeguards do not complete the storage acceptance gate.
+Database schema v2 migration and optional legacy rebuild require consistent safety backups plus working space within budget. Backups, partial copies and sidecars count alongside DB/WAL/SHM; reducing the budget does not delete evidence automatically. Windows collection requires 256 MiB caller-available space plus a 2 MiB reserve; unavailable readings refuse guarded work. Bounded idle reclamation requires only 2 MiB. Linux native space collection is explicitly unsupported, so guarded migration/reclamation refuses there; offline reads/replay/backup commands remain portable. Small recovery/settings writes remain available. Read-only status exposes the free-space reading and guard configuration, allocation, expiration and quota state. These snapshots cannot reserve space or prevent all disk-full races.
+
+Backup pruning is always explicit and idle, preserves recent healthy copies, and leaves unknown/incomplete/corrupt/unchecked files alone. Existing unmarked backups require `--include-legacy` after review. Backups may retain expired data and prevent quota recovery. Pruning refuses an unreadable current DB and reports partial unlink failures. SQLite backup/check/rebuild budgets are cooperative, not hard wall-clock I/O deadlines. See [storage policy and limits](STORAGE.md) before managing backups. Pinning, full flight-recorder policy and broad recovery validation remain open; these safeguards do not complete the storage acceptance gate.
 
 JSON export uses a consistent SQLite read snapshot and defaults to omitting raw target addresses, route/device/interface details and free-text observation reasons; it preserves session-local target IDs, path epochs, timing/quality, outcomes and native error codes. CSV exports generated IDs and typed values only, with empty missing values; it does not export arbitrary text cells. `--include-sensitive` applies only to JSON and explicitly includes local endpoint/route identities. Exports are fully written and synced to a temporary sibling before an atomic no-overwrite hard link publishes the destination. Failed writes remove the temporary file and never expose a partial destination. Filesystems without hard-link support explicitly reject this operation; automatic fallback is not implemented.
 
