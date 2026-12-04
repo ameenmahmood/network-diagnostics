@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — 2026-12-04
+
+- Internal 0.1.3: destination route lookups move off the coordinator timer into bounded workers; pending lookups record compressed coverage gaps. Added route-result validation, per-destination epoch tests and scoped-gateway exclusion.
+- Stop, deadline and queue/worker failures close a concurrent submission gate and drain owned workers. Preserve actual outcomes and invocation timestamps after submission; a panic leaves coverage unknown. Added synthetic stop/queue/denial/panic/route tests and strict replay accounting checks.
+- Use synchronous IPv6 echo on independent workers because the asynchronous API ignores its timeout argument; retain event-based IPv4 and handle both pending indication forms. Native loopback passes; broad hardware/VPN/cancellation and overhead gates remain open.
+
 ## Unreleased — 2026-12-03
 
 - Internal 0.1.2: bounded read-only JSON loading/replay with strict typed events, duplicate/schema/size/depth/record limits, cross-record schedule/coverage reconciliation and deterministic per-path raw/filtered summaries. Added synthetic and actual-export round-trip/privacy/hostile-input tests; native loopback lifecycle now replays its export. Default exports remove capability reasons and replace unknown payloads with redacted markers. Persistent catalog import and anomaly/rule replay remain deferred.

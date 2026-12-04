@@ -4,7 +4,7 @@
 
 ## Deliverable and scope
 
-Proposed executable supports discover, monitor with explicit targets/duration, stop/Ctrl-C, summary and export. Command syntax is finalized in implementation; there is no executable to run today. Output states live/replay/synthetic provenance, unavailable collectors, method-specific timeouts and measurement impairment. No account, cloud, GUI, FPS, automatic game detection, system tracing, packet capture, bandwidth test or OS modification.
+The internal executable supports discover, explicit-target monitor, stop/Ctrl-C, summary/export, bounded offline replay and storage settings/maintenance. See [development](DEVELOPMENT.md) for actual commands and limits. Output distinguishes live/replay/synthetic provenance, unavailable collectors, method-specific timeouts and measurement impairment. No account, cloud, GUI, FPS, automatic game detection, system tracing, packet capture, bandwidth test or OS modification.
 
 Use the [model](TELEMETRY_SPEC.md), [storage policy](STORAGE.md) and Windows [capabilities](CAPABILITY_MATRIX.md). Phase 1 provides provisional fault-domain observations only; synchronized system evidence and causal investigations require later phases.
 
@@ -56,3 +56,5 @@ Separate optional advanced collector overhead from baseline. A live healthy run 
 Use virtual clocks and synthetic fixtures first. Controlled loss/delay/link toggles belong in an isolated VM/lab with approval. Do not use stress traffic, disable adapters, change VPNs, alter router settings or run captures on the active PC without explicit approval. Low-rate ordinary probing after architecture approval must still be explicit to the application user; high-bandwidth tests are a separate consent path.
 
 Native cancellation behavior, exact event/IPv6 wrapper semantics, API RTT precision, source-interface correctness under VPNs, quotas and sustained write footprint remain prototype questions. Refine the specification with measured evidence and an ADR if an architectural change becomes material.
+
+0.1.3 implements [bounded route workers and cooperative draining](ROUTE_SHUTDOWN.md). IPv4 uses event completion; IPv6 uses an independent synchronous worker because the documented asynchronous IPv6 call ignores its timeout argument. Synthetic supplied-result processing and stop/error tests improve the evidence but do not close the real multi-interface/native race/soak gates above.

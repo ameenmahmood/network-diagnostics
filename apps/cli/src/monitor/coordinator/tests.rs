@@ -1,0 +1,638 @@
+use super::*;
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    mpsc,
+};
+
+fn config(seconds: u64) -> MonitorConfig {
+    MonitorConfig {
+        targets: vec!["192.0.2.1".parse().unwrap(), "192.0.2.2".parse().unwrap()],
+        interval_ms: 1000,
+        timeout_ms: 1000,
+        duration_seconds: seconds,
+    }
+}
+fn route_for(target: std::net::IpAddr) -> RouteInfo {
+    RouteInfo {
+        source: target,
+        next_hop: "192.0.2.254".parse().unwrap(),
+        interface_index: 1,
+        interface_luid: 101,
+        route_metric: 0,
+        source_scope_id: 0,
+    }
+}
+fn reply(gate: &LaunchGate, deadline: Instant, wait: Duration) -> collector_windows::ProbeReply {
+    let at = gate.submit(Instant::now).filter(|at| *at < deadline);
+    if at.is_some() {
+        std::thread::sleep(wait);
+    }
+    collector_windows::ProbeReply {
+        outcome: if at.is_some() {
+            Outcome::Reply
+        } else {
+            Outcome::Cancelled
+        },
+        rtt_ms: at.map(|_| 1.0),
+        code: None,
+        send_state: if at.is_some() {
+            SendState::ApiSubmitted
+        } else {
+            SendState::NotAttempted
+        },
+        api_invoked_at: at,
+    }
+}
+fn messages(receiver: mpsc::Receiver<WriteMessage>) -> Vec<WriteMessage> {
+    receiver.into_iter().collect()
+}
+fn samples(messages: &[WriteMessage]) -> Vec<&ProbeObservation> {
+    messages
+        .iter()
+        .filter_map(|v| {
+            if let WriteMessage::Observation(v) = v {
+                Some(v)
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+struct DelayedRoute {
+    slow: Duration,
+    probes: AtomicUsize,
+    active: AtomicUsize,
+}
+impl ProbeBackend for DelayedRoute {
+    fn route(&self, target: std::net::IpAddr) -> Result<RouteInfo, collector_windows::NativeError> {
+        self.active.fetch_add(1, Ordering::AcqRel);
+        if target == "192.0.2.1".parse::<std::net::IpAddr>().unwrap() {
+            std::thread::sleep(self.slow);
+        }
+        self.active.fetch_sub(1, Ordering::AcqRel);
+        Ok(route_for(target))
+    }
+    fn probe(
+        &self,
+        _: std::net::IpAddr,
+        _: &RouteInfo,
+        _: u32,
+        gate: &LaunchGate,
+        deadline: Instant,
+    ) -> Result<collector_windows::ProbeReply, collector_windows::NativeError> {
+        let result = reply(gate, deadline, Duration::ZERO);
+        if result.api_invoked_at.is_some() {
+            self.probes.fetch_add(1, Ordering::AcqRel);
+        }
+        Ok(result)
+    }
+}
+#[tokio::test]
+async fn delayed_route_does_not_block_other_target_and_deadline_closes_launches() {
+    let backend = Arc::new(DelayedRoute {
+        slow: Duration::from_millis(2300),
+        probes: AtomicUsize::new(0),
+        active: AtomicUsize::new(0),
+    });
+    let (sender, receiver) = sync_channel(4096);
+    let end = collect_until(&config(2), &sender, backend.clone(), std::future::pending())
+        .await
+        .unwrap();
+    drop(sender);
+    let messages = messages(receiver);
+    let samples = samples(&messages);
+    assert_eq!(backend.active.load(Ordering::Acquire), 0);
+    assert_eq!(backend.probes.load(Ordering::Acquire), 2);
+    assert_eq!(
+        samples
+            .iter()
+            .filter(|v| v.target_id == "t1" && v.outcome == Outcome::Reply)
+            .count(),
+        2
+    );
+    assert!(samples.iter().any(|v| v.target_id == "t0"
+        && v.outcome == Outcome::Cancelled
+        && v.dispatched_ns.is_none()));
+    assert_eq!(end.missing_slots, 1);
+    assert!(messages.iter().any(|m|matches!(m,WriteMessage::Event(_,kind,data) if kind=="skipped_range"&&data["reason"]=="route_lookup_pending"&&data["count"]==1)));
+    assert_replay(&config(2), &messages, "interrupted");
+}
+
+struct NativeDelay {
+    started: mpsc::SyncSender<()>,
+    active: AtomicUsize,
+    calls: AtomicUsize,
+}
+impl ProbeBackend for NativeDelay {
+    fn route(&self, target: std::net::IpAddr) -> Result<RouteInfo, collector_windows::NativeError> {
+        Ok(route_for(target))
+    }
+    fn probe(
+        &self,
+        _: std::net::IpAddr,
+        _: &RouteInfo,
+        _: u32,
+        gate: &LaunchGate,
+        deadline: Instant,
+    ) -> Result<collector_windows::ProbeReply, collector_windows::NativeError> {
+        self.active.fetch_add(1, Ordering::AcqRel);
+        let at = gate
+            .submit(|| {
+                self.calls.fetch_add(1, Ordering::AcqRel);
+                self.started.try_send(()).unwrap();
+                Instant::now()
+            })
+            .filter(|at| *at < deadline);
+        if at.is_some() {
+            std::thread::sleep(Duration::from_millis(180));
+        }
+        self.active.fetch_sub(1, Ordering::AcqRel);
+        Ok(collector_windows::ProbeReply {
+            outcome: if at.is_some() {
+                Outcome::Reply
+            } else {
+                Outcome::Cancelled
+            },
+            rtt_ms: at.map(|_| 2.0),
+            code: None,
+            send_state: if at.is_some() {
+                SendState::ApiSubmitted
+            } else {
+                SendState::NotAttempted
+            },
+            api_invoked_at: at,
+        })
+    }
+}
+#[tokio::test]
+async fn stop_drains_already_submitted_requests_without_relabeling_their_replies() {
+    let (started, ready) = mpsc::sync_channel(2);
+    let backend = Arc::new(NativeDelay {
+        started,
+        active: AtomicUsize::new(0),
+        calls: AtomicUsize::new(0),
+    });
+    let signal = async move {
+        tokio::task::spawn_blocking(move || {
+            ready.recv_timeout(Duration::from_secs(3)).unwrap();
+            ready.recv_timeout(Duration::from_secs(3)).unwrap();
+        })
+        .await
+        .unwrap();
+        Ok(())
+    };
+    let (sender, receiver) = sync_channel(4096);
+    collect_until(&config(10), &sender, backend.clone(), signal)
+        .await
+        .unwrap();
+    drop(sender);
+    let saved = messages(receiver);
+    assert_eq!(backend.calls.load(Ordering::Acquire), 2);
+    assert_eq!(backend.active.load(Ordering::Acquire), 0);
+    assert!(samples(&saved).iter().all(|v| v.outcome == Outcome::Reply));
+    assert!(saved.iter().any(|m|matches!(m,WriteMessage::Event(_,kind,data) if kind=="session_end"&&data["stop_reason"]=="user_stop")));
+    assert_replay(&config(10), &saved, "completed");
+}
+
+struct Prepared {
+    entered: mpsc::SyncSender<()>,
+    active: AtomicUsize,
+    submissions: AtomicUsize,
+}
+impl ProbeBackend for Prepared {
+    fn route(&self, target: std::net::IpAddr) -> Result<RouteInfo, collector_windows::NativeError> {
+        Ok(route_for(target))
+    }
+    fn probe(
+        &self,
+        _: std::net::IpAddr,
+        _: &RouteInfo,
+        _: u32,
+        gate: &LaunchGate,
+        deadline: Instant,
+    ) -> Result<collector_windows::ProbeReply, collector_windows::NativeError> {
+        self.active.fetch_add(1, Ordering::AcqRel);
+        self.entered.try_send(()).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        let result = reply(gate, deadline, Duration::ZERO);
+        if result.api_invoked_at.is_some() {
+            self.submissions.fetch_add(1, Ordering::AcqRel);
+        }
+        self.active.fetch_sub(1, Ordering::AcqRel);
+        Ok(result)
+    }
+}
+#[tokio::test]
+async fn stop_before_submission_and_full_queue_drain_owned_workers() {
+    for queue_full in [false, true] {
+        let (entered, ready) = mpsc::sync_channel(2);
+        let backend = Arc::new(Prepared {
+            entered,
+            active: AtomicUsize::new(0),
+            submissions: AtomicUsize::new(0),
+        });
+        let (sender, receiver) = sync_channel(if queue_full { 4 } else { 4096 });
+        let stop_sender = sender.clone();
+        let signal = async move {
+            tokio::task::spawn_blocking(move || {
+                ready.recv_timeout(Duration::from_secs(3)).unwrap();
+                ready.recv_timeout(Duration::from_secs(3)).unwrap();
+                if queue_full {
+                    while stop_sender
+                        .try_send(WriteMessage::Event(
+                            0,
+                            "synthetic_fill".into(),
+                            serde_json::json!({}),
+                        ))
+                        .is_ok()
+                    {}
+                }
+            })
+            .await
+            .unwrap();
+            Ok(())
+        };
+        let result = collect_until(&config(5), &sender, backend.clone(), signal).await;
+        drop(sender);
+        let saved = messages(receiver);
+        assert_eq!(backend.active.load(Ordering::Acquire), 0);
+        assert_eq!(backend.submissions.load(Ordering::Acquire), 0);
+        assert_eq!(result.is_err(), queue_full);
+        if !queue_full {
+            assert!(
+                samples(&saved)
+                    .iter()
+                    .all(|v| v.outcome == Outcome::Cancelled)
+            );
+            assert_replay(&config(5), &saved, "completed");
+        }
+    }
+}
+
+struct Denied;
+impl ProbeBackend for Denied {
+    fn route(&self, target: std::net::IpAddr) -> Result<RouteInfo, collector_windows::NativeError> {
+        if target == "192.0.2.1".parse::<std::net::IpAddr>().unwrap() {
+            Err(collector_windows::NativeError {
+                operation: "synthetic_policy_denial",
+                code: 5,
+                echo_invoked_at: None,
+            })
+        } else {
+            Ok(route_for(target))
+        }
+    }
+    fn probe(
+        &self,
+        _: std::net::IpAddr,
+        _: &RouteInfo,
+        _: u32,
+        gate: &LaunchGate,
+        deadline: Instant,
+    ) -> Result<collector_windows::ProbeReply, collector_windows::NativeError> {
+        Ok(reply(gate, deadline, Duration::ZERO))
+    }
+}
+
+struct Changing {
+    calls: AtomicUsize,
+}
+impl ProbeBackend for Changing {
+    fn route(&self, target: std::net::IpAddr) -> Result<RouteInfo, collector_windows::NativeError> {
+        let mut route = route_for(target);
+        if target == "192.0.2.1".parse::<std::net::IpAddr>().unwrap()
+            && self.calls.fetch_add(1, Ordering::AcqRel) > 0
+        {
+            route.interface_luid = 202;
+        }
+        Ok(route)
+    }
+    fn probe(
+        &self,
+        _: std::net::IpAddr,
+        _: &RouteInfo,
+        _: u32,
+        gate: &LaunchGate,
+        deadline: Instant,
+    ) -> Result<collector_windows::ProbeReply, collector_windows::NativeError> {
+        Ok(reply(gate, deadline, Duration::ZERO))
+    }
+}
+#[tokio::test]
+async fn reused_index_new_luid_changes_only_its_destination_epoch() {
+    let (sender, receiver) = sync_channel(4096);
+    collect_until(
+        &config(2),
+        &sender,
+        Arc::new(Changing {
+            calls: AtomicUsize::new(0),
+        }),
+        std::future::pending(),
+    )
+    .await
+    .unwrap();
+    drop(sender);
+    let saved = messages(receiver);
+    let mut epochs: Vec<_> = samples(&saved)
+        .iter()
+        .filter(|v| v.target_id == "t0")
+        .map(|v| (v.sequence, v.route_epoch))
+        .collect();
+    epochs.sort();
+    assert_eq!(epochs, vec![(0, 1), (1, 2)]);
+    assert!(
+        samples(&saved)
+            .iter()
+            .filter(|v| v.target_id == "t1")
+            .all(|v| v.route_epoch == 1)
+    );
+    assert_replay(&config(2), &saved, "completed");
+}
+
+struct TimeoutBackend;
+impl ProbeBackend for TimeoutBackend {
+    fn route(&self, target: std::net::IpAddr) -> Result<RouteInfo, collector_windows::NativeError> {
+        Ok(route_for(target))
+    }
+    fn probe(
+        &self,
+        target: std::net::IpAddr,
+        _: &RouteInfo,
+        _: u32,
+        gate: &LaunchGate,
+        deadline: Instant,
+    ) -> Result<collector_windows::ProbeReply, collector_windows::NativeError> {
+        let slow = target == "192.0.2.1".parse::<std::net::IpAddr>().unwrap();
+        let mut result = reply(
+            gate,
+            deadline,
+            if slow {
+                Duration::from_secs(2)
+            } else {
+                Duration::ZERO
+            },
+        );
+        if slow && result.api_invoked_at.is_some() {
+            result.outcome = Outcome::Timeout;
+            result.rtt_ms = None;
+            result.code = Some(11010);
+        }
+        Ok(result)
+    }
+}
+#[tokio::test]
+async fn independent_timeout_target_does_not_delay_fast_target() {
+    let (sender, receiver) = sync_channel(4096);
+    collect_until(
+        &config(3),
+        &sender,
+        Arc::new(TimeoutBackend),
+        std::future::pending(),
+    )
+    .await
+    .unwrap();
+    drop(sender);
+    let saved = messages(receiver);
+    let items = samples(&saved);
+    assert_eq!(
+        items
+            .iter()
+            .filter(|v| v.target_id == "t1" && v.outcome == Outcome::Reply)
+            .count(),
+        3
+    );
+    assert!(
+        items.iter().any(|v| v.target_id == "t0"
+            && v.outcome == Outcome::Timeout
+            && v.api_rtt_ms.is_none())
+    );
+    assert_replay(&config(3), &saved, "completed");
+}
+
+#[tokio::test]
+async fn disconnected_writer_still_drains_prepared_workers() {
+    let (entered, ready) = mpsc::sync_channel(2);
+    let backend = Arc::new(Prepared {
+        entered,
+        active: AtomicUsize::new(0),
+        submissions: AtomicUsize::new(0),
+    });
+    let (sender, receiver) = sync_channel(4096);
+    let signal = async move {
+        tokio::task::spawn_blocking(move || {
+            ready.recv_timeout(Duration::from_secs(3)).unwrap();
+            ready.recv_timeout(Duration::from_secs(3)).unwrap();
+            drop(receiver);
+        })
+        .await
+        .unwrap();
+        Ok(())
+    };
+    assert!(
+        collect_until(&config(5), &sender, backend.clone(), signal)
+            .await
+            .is_err()
+    );
+    assert_eq!(backend.active.load(Ordering::Acquire), 0);
+    assert_eq!(backend.submissions.load(Ordering::Acquire), 0);
+}
+
+struct FailedAfterEcho {
+    active: AtomicUsize,
+    ready: std::sync::Mutex<mpsc::Receiver<()>>,
+    started: mpsc::SyncSender<()>,
+}
+impl ProbeBackend for FailedAfterEcho {
+    fn route(&self, target: std::net::IpAddr) -> Result<RouteInfo, collector_windows::NativeError> {
+        Ok(route_for(target))
+    }
+    fn probe(
+        &self,
+        target: std::net::IpAddr,
+        _: &RouteInfo,
+        _: u32,
+        gate: &LaunchGate,
+        deadline: Instant,
+    ) -> Result<collector_windows::ProbeReply, collector_windows::NativeError> {
+        if target == "192.0.2.1".parse::<std::net::IpAddr>().unwrap() {
+            self.ready
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(3))
+                .unwrap();
+            let at = gate.submit(Instant::now);
+            Err(collector_windows::NativeError {
+                operation: "synthetic_wait_failed_after_echo",
+                code: 6,
+                echo_invoked_at: at,
+            })
+        } else {
+            self.active.fetch_add(1, Ordering::AcqRel);
+            let at = gate.submit(|| {
+                self.started.send(()).unwrap();
+                Instant::now()
+            });
+            std::thread::sleep(Duration::from_millis(150));
+            self.active.fetch_sub(1, Ordering::AcqRel);
+            let mut result = reply(gate, deadline, Duration::ZERO);
+            // A request admitted before stop keeps its measured outcome.
+            result.api_invoked_at = at;
+            result.outcome = Outcome::Reply;
+            result.rtt_ms = Some(1.0);
+            result.send_state = SendState::ApiSubmitted;
+            Ok(result)
+        }
+    }
+}
+#[tokio::test]
+async fn exceptional_failure_preserves_known_submission_and_drains_other_request() {
+    let (started, ready) = mpsc::sync_channel(1);
+    let backend = Arc::new(FailedAfterEcho {
+        active: AtomicUsize::new(0),
+        ready: std::sync::Mutex::new(ready),
+        started,
+    });
+    let (sender, receiver) = sync_channel(4096);
+    assert!(
+        collect_until(&config(5), &sender, backend.clone(), std::future::pending())
+            .await
+            .is_err()
+    );
+    drop(sender);
+    let saved = messages(receiver);
+    assert_eq!(backend.active.load(Ordering::Acquire), 0);
+    assert!(samples(&saved).iter().any(|v| v.target_id == "t0"
+        && v.outcome == Outcome::LocalError
+        && v.send_state == SendState::ApiSubmitted
+        && v.dispatched_ns.is_some()));
+    assert!(
+        samples(&saved)
+            .iter()
+            .any(|v| v.target_id == "t1" && v.outcome == Outcome::Reply)
+    );
+    assert_replay(&config(5), &saved, "interrupted");
+}
+#[tokio::test]
+async fn denied_destination_stays_unavailable_while_other_target_continues() {
+    let (sender, receiver) = sync_channel(4096);
+    collect_until(
+        &config(2),
+        &sender,
+        Arc::new(Denied),
+        std::future::pending(),
+    )
+    .await
+    .unwrap();
+    drop(sender);
+    let saved = messages(receiver);
+    let samples = samples(&saved);
+    assert_eq!(
+        samples
+            .iter()
+            .filter(|v| v.target_id == "t0"
+                && v.outcome == Outcome::TargetUnavailable
+                && v.native_error == Some(5)
+                && v.dispatched_ns.is_none())
+            .count(),
+        2
+    );
+    assert_eq!(
+        samples
+            .iter()
+            .filter(|v| v.target_id == "t1" && v.outcome == Outcome::Reply)
+            .count(),
+        2
+    );
+    assert_replay(&config(2), &saved, "completed");
+}
+
+// A test-only in-memory JSON export assembles actual coordinator messages. It
+// verifies accounting/timing/path contracts with the real strict replay loader.
+fn assert_replay(config: &MonitorConfig, messages: &[WriteMessage], state: &str) {
+    let observations: Vec<_> = messages
+        .iter()
+        .filter_map(|m| {
+            if let WriteMessage::Observation(v) = m {
+                Some(v)
+            } else {
+                None
+            }
+        })
+        .collect();
+    let mut events: Vec<_> = messages
+        .iter()
+        .filter_map(|m| {
+            if let WriteMessage::Event(ns, kind, data) = m {
+                Some(serde_json::json!({"monotonic_ns":ns,"kind":kind,"data":data}))
+            } else {
+                None
+            }
+        })
+        .collect();
+    events.sort_by_key(|e| e["monotonic_ns"].as_u64().unwrap());
+    let value = serde_json::json!({"redacted":false,"state":state,"header":SessionHeader{schema_version:1,session_id:"synthetic-coordinator".into(),provenance:Provenance::Synthetic,collector_version:"test".into(),platform:"synthetic".into(),config:config.clone()},"observations":observations,"events":events});
+    let bytes = serde_json::to_vec(&value).unwrap();
+    diagnostic_model::recording::Recording::from_reader(bytes.as_slice()).unwrap();
+}
+
+struct PanicRoute {
+    entered: mpsc::SyncSender<()>,
+    ready: std::sync::Mutex<mpsc::Receiver<()>>,
+    active: AtomicUsize,
+    probes: AtomicUsize,
+}
+impl ProbeBackend for PanicRoute {
+    fn route(&self, target: std::net::IpAddr) -> Result<RouteInfo, collector_windows::NativeError> {
+        if target == "192.0.2.1".parse::<std::net::IpAddr>().unwrap() {
+            self.ready
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(3))
+                .unwrap();
+            panic!("synthetic route worker panic");
+        }
+        self.active.fetch_add(1, Ordering::AcqRel);
+        self.entered.send(()).unwrap();
+        std::thread::sleep(Duration::from_millis(150));
+        self.active.fetch_sub(1, Ordering::AcqRel);
+        Ok(route_for(target))
+    }
+    fn probe(
+        &self,
+        _: std::net::IpAddr,
+        _: &RouteInfo,
+        _: u32,
+        gate: &LaunchGate,
+        deadline: Instant,
+    ) -> Result<collector_windows::ProbeReply, collector_windows::NativeError> {
+        self.probes.fetch_add(1, Ordering::AcqRel);
+        Ok(reply(gate, deadline, Duration::ZERO))
+    }
+}
+#[tokio::test]
+async fn worker_panic_drains_other_workers_and_never_claims_complete_coverage() {
+    let (entered, ready) = mpsc::sync_channel(1);
+    let backend = Arc::new(PanicRoute {
+        entered,
+        ready: std::sync::Mutex::new(ready),
+        active: AtomicUsize::new(0),
+        probes: AtomicUsize::new(0),
+    });
+    let (sender, receiver) = sync_channel(4096);
+    assert!(
+        collect_until(&config(5), &sender, backend.clone(), std::future::pending())
+            .await
+            .is_err()
+    );
+    drop(sender);
+    let saved = messages(receiver);
+    assert_eq!(backend.active.load(Ordering::Acquire), 0);
+    assert_eq!(backend.probes.load(Ordering::Acquire), 0);
+    assert!(
+        !saved
+            .iter()
+            .any(|m| matches!(m,WriteMessage::Event(_,kind,_) if kind=="session_end"))
+    );
+    assert_replay(&config(5), &saved, "interrupted");
+}

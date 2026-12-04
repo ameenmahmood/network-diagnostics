@@ -4,7 +4,7 @@ Architecture/Phase 1 approved 2026-12-02. This is an internal Windows network-me
 
 ## Implemented
 
-Rust 1.100.1 workspace: portable typed model, bounded scheduler/rate budget, clock segmentation, RTT/timeout/jitter statistics and baseline-relative spike flags; Windows adapter/address/gateway discovery, per-destination source/next-hop selection, route-change notifications, event-based asynchronous IPv4/IPv6 ICMP on bounded workers; single-writer SQLite batches, transactional initialization, interrupted-session recovery, bounded session duration/storage and default redacted JSON/CSV export.
+Rust 1.100.1 workspace: portable typed model, bounded scheduler/rate budget, clock segmentation, RTT/timeout/jitter statistics and baseline-relative spike flags; Windows adapter/address/gateway discovery, destination-specific routing on bounded workers, route-change notifications, event-based IPv4 and synchronous IPv6 ICMP on independent bounded workers; single-writer SQLite batches, transactional initialization, interrupted-session recovery, bounded session duration/storage and default redacted JSON/CSV export.
 
 CLI commands: `discover`, `monitor`, `history`, `summary`, `export`, `replay`, `storage status`, `storage configure`, `storage maintain`. No collection begins until `monitor` is explicitly invoked. No hostname resolution, payload capture, game integration, admin service, cloud, AI, OS changes or automated repairs. The summary explicitly reports root cause inconclusive because synchronized system/game evidence is not implemented.
 
@@ -42,7 +42,11 @@ $nd = Join-Path $env:LOCALAPPDATA 'NetworkDiagnosticDev\target\release\network-d
 
 Discovery output contains sensitive local configuration; do not commit it. External monitoring requires deliberately selected literal IPs. `--gateway` adds each selected external target's route next hop, without substituting a different router if the tunnel/path lacks one. Duplicate next hops are coalesced and all targets count toward the four-target cap. No gateway is hardcoded.
 
+Unscoped IPv6 link-local gateways are skipped with an explanation; the external target remains selected. Route lookups share the worker ceiling and cannot block other destinations' scheduling. Pending-lookup due slots become compressed `route_lookup_pending` gaps with explicit missing coverage. See [route and shutdown behavior](ROUTE_SHUTDOWN.md).
+
 Default interval 1,000 ms, timeout 2,000 ms; interval allowed 1,000–60,000 ms, timeout 100–2,000 ms, duration 1–86,400 seconds. At most two outstanding probes/target, eight globally, token bucket four starts/sec with burst four. Missed due slots become explicit `skipped_range` records, never catch-up traffic. Ctrl-C stops new launches and drains native requests before closing buffers/handles; cancellation is cooperative rather than freeing pending API buffers. Queued workers recheck the duration deadline before submitting a probe. Terminal collector gaps become skipped ranges and explicit session-end metadata; sessions with missing due slots are marked interrupted. Legacy sessions lacking end metadata display coverage unknown.
+
+Internal 0.1.3 extends the ceiling to route-plus-probe work, closes an invocation gate on stop/errors and drains workers even after queue failures. IPv6's synchronous worker call honors the API's documented timeout; asynchronous IPv6 does not. Already submitted requests retain measured outcomes. A panicked worker leaves final coverage unknown. OS-blocked native calls can still delay cleanup; this is not a hard wall-clock shutdown guarantee.
 
 ## Storage, export and privacy
 

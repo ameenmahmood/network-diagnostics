@@ -230,7 +230,7 @@ fn summary(store: &Store, session: &str) -> AppResult<()> {
         );
     } else {
         println!(
-            "Scheduler coverage: unknown (legacy session has no end-coverage record). Sample counts do not establish full configured duration."
+            "Scheduler coverage: unknown (no final coverage record; legacy data or interrupted collection). Sample counts do not establish full configured duration."
         );
     }
     for target in 0..header.config.targets.len() {

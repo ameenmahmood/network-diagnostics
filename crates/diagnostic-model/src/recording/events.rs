@@ -144,7 +144,9 @@ impl Event {
                     target(&gap.target_id, targets)
                         && matches!(
                             gap.reason.as_str(),
-                            "collector_wake_gap" | "session_end_collection_gap"
+                            "collector_wake_gap"
+                                | "session_end_collection_gap"
+                                | "route_lookup_pending"
                         )
                         && gap.first_sequence <= self.monotonic_ns / 1_000_000_000,
                     "invalid skipped range",

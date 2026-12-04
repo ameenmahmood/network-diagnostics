@@ -180,7 +180,7 @@ fn replay_separates_paths_and_preserves_legacy_gaps_and_quality_filtering() {
     let report = diagnostic_core::replay::analyze(&recording);
     assert!(matches!(
         report.coverage,
-        diagnostic_core::replay::Coverage::UnknownLegacy
+        diagnostic_core::replay::Coverage::Unknown
     ));
     assert_eq!(report.groups.len(), 2);
     assert_eq!(report.groups[0].raw.replies, 2);
