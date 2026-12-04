@@ -203,10 +203,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/collector-windows@0.1.1",
+      "bom-ref": "pkg:cargo/collector-windows@0.1.2",
       "name": "collector-windows",
-      "version": "0.1.1",
-      "purl": "pkg:cargo/collector-windows@0.1.1"
+      "version": "0.1.2",
+      "purl": "pkg:cargo/collector-windows@0.1.2"
     },
     {
       "type": "library",
@@ -228,24 +228,24 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/diagnostic-core@0.1.1",
+      "bom-ref": "pkg:cargo/diagnostic-core@0.1.2",
       "name": "diagnostic-core",
-      "version": "0.1.1",
-      "purl": "pkg:cargo/diagnostic-core@0.1.1"
+      "version": "0.1.2",
+      "purl": "pkg:cargo/diagnostic-core@0.1.2"
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/diagnostic-model@0.1.1",
+      "bom-ref": "pkg:cargo/diagnostic-model@0.1.2",
       "name": "diagnostic-model",
-      "version": "0.1.1",
-      "purl": "pkg:cargo/diagnostic-model@0.1.1"
+      "version": "0.1.2",
+      "purl": "pkg:cargo/diagnostic-model@0.1.2"
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/diagnostic-storage@0.1.1",
+      "bom-ref": "pkg:cargo/diagnostic-storage@0.1.2",
       "name": "diagnostic-storage",
-      "version": "0.1.1",
-      "purl": "pkg:cargo/diagnostic-storage@0.1.1"
+      "version": "0.1.2",
+      "purl": "pkg:cargo/diagnostic-storage@0.1.2"
     },
     {
       "type": "library",
@@ -501,10 +501,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/network-diagnostic@0.1.1",
+      "bom-ref": "pkg:cargo/network-diagnostic@0.1.2",
       "name": "network-diagnostic",
-      "version": "0.1.1",
-      "purl": "pkg:cargo/network-diagnostic@0.1.1"
+      "version": "0.1.2",
+      "purl": "pkg:cargo/network-diagnostic@0.1.2"
     },
     {
       "type": "library",
@@ -1125,9 +1125,9 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:cargo/collector-windows@0.1.1",
+      "ref": "pkg:cargo/collector-windows@0.1.2",
       "dependsOn": [
-        "pkg:cargo/diagnostic-model@0.1.1",
+        "pkg:cargo/diagnostic-model@0.1.2",
         "pkg:cargo/windows-sys@0.101.0"
       ]
     },
@@ -1136,13 +1136,14 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:cargo/diagnostic-core@0.1.1",
+      "ref": "pkg:cargo/diagnostic-core@0.1.2",
       "dependsOn": [
-        "pkg:cargo/diagnostic-model@0.1.1"
+        "pkg:cargo/diagnostic-model@0.1.2",
+        "pkg:cargo/serde@1.0.229"
       ]
     },
     {
-      "ref": "pkg:cargo/diagnostic-model@0.1.1",
+      "ref": "pkg:cargo/diagnostic-model@0.1.2",
       "dependsOn": [
         "pkg:cargo/serde@1.0.229",
         "pkg:cargo/serde_json@1.0.154",
@@ -1150,9 +1151,9 @@
       ]
     },
     {
-      "ref": "pkg:cargo/diagnostic-storage@0.1.1",
+      "ref": "pkg:cargo/diagnostic-storage@0.1.2",
       "dependsOn": [
-        "pkg:cargo/diagnostic-model@0.1.1",
+        "pkg:cargo/diagnostic-model@0.1.2",
         "pkg:cargo/rusqlite@0.43.0",
         "pkg:cargo/serde@1.0.229",
         "pkg:cargo/serde_json@1.0.154",
@@ -1231,13 +1232,13 @@
       ]
     },
     {
-      "ref": "pkg:cargo/network-diagnostic@0.1.1",
+      "ref": "pkg:cargo/network-diagnostic@0.1.2",
       "dependsOn": [
         "pkg:cargo/clap@4.6.10",
-        "pkg:cargo/collector-windows@0.1.1",
-        "pkg:cargo/diagnostic-core@0.1.1",
-        "pkg:cargo/diagnostic-model@0.1.1",
-        "pkg:cargo/diagnostic-storage@0.1.1",
+        "pkg:cargo/collector-windows@0.1.2",
+        "pkg:cargo/diagnostic-core@0.1.2",
+        "pkg:cargo/diagnostic-model@0.1.2",
+        "pkg:cargo/diagnostic-storage@0.1.2",
         "pkg:cargo/serde_json@1.0.154",
         "pkg:cargo/tokio@1.54.1"
       ]

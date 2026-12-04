@@ -1,6 +1,6 @@
 # Proposed local storage and retention
 
-Status: accepted design, partially implemented. Schema v2 adds persisted retention/quota, consistent migration backups and bounded idle reclamation to the initial session writer/export implementation. Free-space forecasting, recorder/pinning and import remain unimplemented; DuckDB remains deferred. See DEVELOPMENT.md and PHASE_1_VALIDATION.md. The implemented subset below takes precedence over the longer-term proposals that follow.
+Status: accepted design, partially implemented. Schema v2 adds persisted retention/quota, consistent migration backups and bounded idle reclamation to the initial session writer/export implementation. Read-only bounded JSON loading into offline summary replay is implemented in 0.1.2; [recording replay](RECORDING_REPLAY.md) does not persist imported sessions or change this schema. Free-space forecasting, recorder/pinning and persistent library import remain unimplemented; DuckDB remains deferred. See DEVELOPMENT.md and PHASE_1_VALIDATION.md. The implemented subset below takes precedence over the longer-term proposals that follow.
 
 ## Implemented Phase 1 policy
 

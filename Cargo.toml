@@ -3,14 +3,14 @@ resolver = "3"
 members = ["apps/cli", "crates/diagnostic-model", "crates/diagnostic-core", "crates/collector-windows", "crates/diagnostic-storage"]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.100.1"
 publish = false
 
 [workspace.dependencies]
 serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.154"
+serde_json = { version = "=1.0.154", features = ["raw_value"] }
 tokio = { version = "=1.54.1", features = ["rt", "macros", "time", "sync", "signal"] }
 rusqlite = { version = "=0.43.0", features = ["bundled", "backup", "hooks"] }
 clap = { version = "=4.6.10", features = ["derive"] }

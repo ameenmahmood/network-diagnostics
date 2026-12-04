@@ -58,6 +58,18 @@ fn native_loopback_cli_shutdown_export_and_crash_recovery() {
     assert_eq!(parsed["state"], "completed");
     assert_eq!(parsed["redacted"], true);
     assert!(!saved.contains("127.0.0.1"));
+    let replay = run(&root, &["replay", "--input", output.to_str().unwrap()]);
+    assert!(
+        replay.status.success(),
+        "{}",
+        String::from_utf8_lossy(&replay.stderr)
+    );
+    let replayed: serde_json::Value = serde_json::from_slice(&replay.stdout).unwrap();
+    assert_eq!(replayed["provenance"], "replay");
+    assert_eq!(
+        replayed["observation_count"],
+        parsed["observations"].as_array().unwrap().len()
+    );
     assert!(
         parsed["observations"]
             .as_array()
