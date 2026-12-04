@@ -62,6 +62,15 @@ fn storage_commands_persist_validate_and_respect_writer_lock() {
     assert_eq!(parsed["policy"]["retention_days"], 3);
     assert_eq!(parsed["policy"]["max_storage_mib"], 16);
     assert_eq!(parsed["incremental_reclamation"], true);
+    assert_eq!(parsed["free_space"]["guard_enabled"], true);
+    assert_eq!(
+        parsed["free_space"]["observation"]["status"],
+        if cfg!(windows) {
+            "available"
+        } else {
+            "unavailable"
+        }
+    );
     let lock = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -72,12 +81,71 @@ fn storage_commands_persist_validate_and_respect_writer_lock() {
     assert!(!refused.status.success());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("already active"));
     assert!(run(&root, &["storage", "status"]).status.success());
-    drop(lock);
     assert!(
-        run(&root, &["storage", "maintain", "--steps", "1"])
+        !run(&root, &["storage", "backups", "prune", "--apply"])
             .status
             .success()
     );
+    drop(lock);
+    let maintained = run(&root, &["storage", "maintain", "--steps", "1"]);
+    assert_eq!(maintained.status.success(), cfg!(windows));
+    if !cfg!(windows) {
+        assert!(String::from_utf8_lossy(&maintained.stderr).contains("Unsupported"));
+    }
+    assert!(run(&root, &["storage", "backups", "list"]).status.success());
+    assert!(
+        run(&root, &["storage", "backups", "prune"])
+            .status
+            .success()
+    );
+    let data = root.join("NetworkDiagnostic/data");
+    let oldest = data.join("sessions.sqlite.pre-v2-1.sqlite");
+    let newest = data.join("sessions.sqlite.pre-v2-2.sqlite");
+    for path in [&oldest, &newest] {
+        std::fs::copy(data.join("sessions.sqlite"), path).unwrap();
+    }
+    let preview = run(
+        &root,
+        &[
+            "storage",
+            "backups",
+            "prune",
+            "--keep-latest",
+            "1",
+            "--older-than-days",
+            "1",
+            "--include-legacy",
+        ],
+    );
+    assert!(
+        preview.status.success(),
+        "{}",
+        String::from_utf8_lossy(&preview.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&preview.stdout).unwrap();
+    assert_eq!(report["entries"][0]["outcome"], "would_delete");
+    assert!(oldest.exists());
+    let applied = run(
+        &root,
+        &[
+            "storage",
+            "backups",
+            "prune",
+            "--keep-latest",
+            "1",
+            "--older-than-days",
+            "1",
+            "--include-legacy",
+            "--apply",
+        ],
+    );
+    assert!(
+        applied.status.success(),
+        "{}",
+        String::from_utf8_lossy(&applied.stderr)
+    );
+    assert!(!oldest.exists());
+    assert!(newest.exists());
     let resolved = root.canonicalize().unwrap();
     assert!(resolved.starts_with(temp));
     assert!(

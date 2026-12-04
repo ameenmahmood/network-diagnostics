@@ -91,7 +91,7 @@ pub async fn monitor(mut config: MonitorConfig, include_gateway: bool) -> AppRes
     let root = runtime_directory()?;
     let _lock = crate::lock_runtime()?;
     let path = root.join("data/sessions.sqlite");
-    let mut store = Store::open(&path)?;
+    let mut store = Store::open_guarded(&path, 512, super::space_probe())?;
     let recovered = store.recover_interrupted()?;
     if recovered > 0 {
         eprintln!("Marked {recovered} abandoned sessions interrupted.");

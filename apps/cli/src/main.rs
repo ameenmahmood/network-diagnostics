@@ -1,6 +1,6 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use diagnostic_model::{MonitorConfig, StoragePolicy};
-use diagnostic_storage::Store;
+use diagnostic_storage::{BackupPrunePolicy, Store};
 use std::{net::IpAddr, path::PathBuf};
 
 #[cfg(windows)]
@@ -73,6 +73,11 @@ enum ExportFormat {
 #[derive(Subcommand)]
 enum StorageCommand {
     Status,
+    /// Inspect or explicitly prune closed safety backups while idle.
+    Backups {
+        #[command(subcommand)]
+        command: BackupCommand,
+    },
     /// Save a policy for future monitoring; this command does not delete sessions.
     Configure {
         #[arg(long)]
@@ -88,6 +93,45 @@ enum StorageCommand {
         #[arg(long)]
         compact: bool,
     },
+}
+
+#[derive(Subcommand)]
+enum BackupCommand {
+    List,
+    /// Preview eligible old copies; --apply performs the displayed policy now.
+    Prune {
+        #[arg(long,default_value_t=2,value_parser=clap::value_parser!(u16).range(1..=16))]
+        keep_latest: u16,
+        #[arg(long,default_value_t=30,value_parser=clap::value_parser!(u16).range(1..=3650))]
+        older_than_days: u16,
+        #[arg(long,default_value_t=16,value_parser=clap::value_parser!(u16).range(1..=16))]
+        max_delete: u16,
+        /// Include validated old snapshots without the newer application marker.
+        #[arg(long)]
+        include_legacy: bool,
+        #[arg(long)]
+        apply: bool,
+    },
+}
+
+fn space_probe() -> std::sync::Arc<dyn diagnostic_model::SpaceProbe> {
+    #[cfg(windows)]
+    {
+        std::sync::Arc::new(collector_windows::WindowsSpaceProbe)
+    }
+    #[cfg(not(windows))]
+    {
+        struct Unsupported;
+        impl diagnostic_model::SpaceProbe for Unsupported {
+            fn sample(&self, _: &std::path::Path) -> diagnostic_model::SpaceReading {
+                diagnostic_model::SpaceReading::Unavailable {
+                    reason: diagnostic_model::SpaceFailure::Unsupported,
+                    native_error: None,
+                }
+            }
+        }
+        std::sync::Arc::new(Unsupported)
+    }
 }
 
 fn runtime_directory() -> AppResult<PathBuf> {
@@ -137,9 +181,45 @@ fn lock_runtime() -> AppResult<std::fs::File> {
 
 fn storage_command(command: StorageCommand) -> AppResult<()> {
     let path = runtime_directory()?.join("data/sessions.sqlite");
+    if let StorageCommand::Backups { command } = command {
+        if !path.exists() {
+            println!("No local database; backup inspection requires an existing database.");
+            return Ok(());
+        }
+        let _lock = match command {
+            BackupCommand::Prune { .. } => Some(lock_runtime()?),
+            BackupCommand::List => None,
+        };
+        let store = Store::open_readonly(&path)?;
+        let value = match command {
+            BackupCommand::List => serde_json::to_value(store.backup_inventory()?)?,
+            BackupCommand::Prune {
+                keep_latest,
+                older_than_days,
+                max_delete,
+                include_legacy,
+                apply,
+            } => serde_json::to_value(store.prune_backups(
+                BackupPrunePolicy {
+                    keep_latest,
+                    older_than_days,
+                    max_delete,
+                    include_legacy,
+                },
+                current_utc_ns()?,
+                apply,
+            )?)?,
+        };
+        println!("{}", serde_json::to_string_pretty(&value)?);
+        return Ok(());
+    }
     if matches!(command, StorageCommand::Status) {
         let value = if path.exists() {
-            serde_json::to_value(Store::open_readonly(&path)?.storage_status(current_utc_ns()?)?)?
+            serde_json::to_value(
+                Store::open_readonly(&path)?
+                    .with_space_probe(space_probe())
+                    .storage_status(current_utc_ns()?)?,
+            )?
         } else {
             serde_json::json!({"database_exists":false,"policy":StoragePolicy::default()})
         };
@@ -168,7 +248,7 @@ fn storage_command(command: StorageCommand) -> AppResult<()> {
         512
     };
     let _lock = lock_runtime()?;
-    let mut store = Store::open_with_backup_budget(&path, migration_budget)?;
+    let mut store = Store::open_guarded(&path, migration_budget, space_probe())?;
     let recovered = store.recover_interrupted()?;
     if recovered > 0 {
         eprintln!("Marked {recovered} abandoned sessions interrupted.");
@@ -201,7 +281,7 @@ fn storage_command(command: StorageCommand) -> AppResult<()> {
                 println!("{}", serde_json::to_string(&store.compact_legacy()?)?);
             }
         }
-        StorageCommand::Status => unreachable!(),
+        StorageCommand::Status | StorageCommand::Backups { .. } => unreachable!(),
     }
     println!(
         "{}",

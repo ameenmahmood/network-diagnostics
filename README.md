@@ -53,7 +53,7 @@ Data is stored in `%LOCALAPPDATA%\NetworkDiagnostic\data\sessions.sqlite`. Use `
 
 Route lookups and probes run on bounded independent workers. Stop/error paths drain active work, and unavailable routes or pending-lookup gaps remain explicit. See [route/shutdown behavior and validation limits](docs/ROUTE_SHUTDOWN.md).
 
-Storage defaults to seven days and 512 MiB. `storage configure --retention-days 7 --max-storage-mib 512` saves policy; `storage maintain --steps 16` performs bounded idle cleanup. Legacy rebuilds require explicit `--compact` and backup/working space. Retained migration backups count toward quota and can contain expired data; see the storage guide for limits.
+Storage defaults to seven days and 512 MiB. `storage configure --retention-days 7 --max-storage-mib 512` saves policy; `storage maintain --steps 16` performs bounded idle cleanup. Windows collection checks caller-available volume space. Legacy rebuilds require explicit `--compact` and backup/working space. `storage backups list` inspects safety copies; `storage backups prune` previews old excess copies and requires `--apply` to remove them. Backups count toward quota and can contain expired data; see the [storage guide](docs/STORAGE.md) for limits.
 
 ## Documentation
 

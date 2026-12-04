@@ -3,3 +3,7 @@
 mod native;
 #[cfg(windows)]
 pub use native::*;
+#[cfg(windows)]
+mod disk;
+#[cfg(windows)]
+pub use disk::WindowsSpaceProbe;

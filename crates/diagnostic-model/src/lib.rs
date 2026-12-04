@@ -4,7 +4,7 @@ use std::net::IpAddr;
 use thiserror::Error;
 pub mod recording;
 mod storage;
-pub use storage::StoragePolicy;
+pub use storage::{SpaceFailure, SpaceProbe, SpaceReading, StoragePolicy};
 
 pub const SCHEMA_VERSION: u32 = 1;
 pub const MAX_TARGETS: usize = 4;
