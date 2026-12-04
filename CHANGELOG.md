@@ -1,10 +1,20 @@
 # Changelog
 
-## Unreleased — 2026-12-02
+## Unreleased — 2026-12-03
+
+- Internal 0.1.1: persisted retention/quota commands, database schema v2 with consistent safety backups, bounded resumable expiration/incremental reclamation and explicit cancellable idle legacy rebuild. Unified writer locking; read-only inspection and consistent summaries. Added synthetic recovery/quota/reader-contention and CLI lock regressions. Backups remain retained/counted; free-space forecasting and the complete storage gate remain open.
+- Preserved the partial real-network recording after a long collection pause. Fixed terminal skipped-slot accounting, explicit end coverage/interrupted state, legacy coverage labeling and queued-worker deadline enforcement, with synthetic regressions. No replacement external run was started.
+
+## Foundation and initial CLI — 2026-12-02
+
+- Recorded owner approval of architecture/Phase 1 and installed the isolated pinned Rust 1.100.1 toolchain without global PATH changes.
+- Implemented the first Windows network CLI: discovery, destination-specific routes, bounded independent IPv4/IPv6 ICMP, clock/quality handling, statistical/anomaly flags, SQLite sessions/history and default-redacted JSON/CSV export.
+- Added meaningful model/scheduler/clock/coordinator/storage/native-wrapper regressions, Windows/portable CI, current dependency audit, license inventory and source SBOM.
+- Started the explicitly approved gateway/external validation, subsequently recorded as partial coverage; raw diagnostics remain outside source control. Full Phase 1 acceptance, system/game telemetry and causal diagnosis remain open.
 
 - Established Phase 0 feasibility report, architecture, proposed ADRs, telemetry/storage/rule specifications, capability matrix, competition and licensing research, and phased acceptance criteria.
 - Recorded workspace/tool/Git inspection and owner decisions to use this workspace root and the existing public repository.
 - Added persistent agent guidance, privacy/security boundaries, documentation checks, and a minimal documentation CI workflow.
 - Preserved and excluded the pre-existing nested clone.
 
-No application functionality, real-world diagnostic validation, installer, or public software release is included.
+The original foundation contained no application. The subsequent internal prototype adds network measurements only; no installer/public software release or confirmed root-cause diagnosis is included.

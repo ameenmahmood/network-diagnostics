@@ -1,5 +1,7 @@
 # Initial environment and repository inspection
 
+Follow-up, 2026-12-02: architecture/Phase 1 approved; official checksum-verified Rust/rustup installed in an isolated `%LOCALAPPDATA%\NetworkDiagnosticDev` home with no global PATH change. Rust/Cargo 1.100.1 plus rustfmt/Clippy successfully built and linked actual Windows tests and a release CLI using the existing C++/SDK installation. Project dependencies are pinned in Cargo.lock. The original inventory below remains the pre-installation record. See [development](DEVELOPMENT.md) and [current evidence](PHASE_1_VALIDATION.md).
+
 Inspected 2026-12-02. This inventory contains development prerequisites only, not personal diagnostic logs or network addresses.
 
 ## Workspace and Git
@@ -37,6 +39,6 @@ Normal sandbox network access to GitHub failed. Approved elevated shell executio
 
 Only repository-local Git settings were changed: LF checkout policy and fetch pruning. No system-wide tool, credential, OS, adapter, security, service, or network setting was changed. No network monitoring, game capture, load test or packet capture was performed.
 
-## Setup plan after review
+## Original setup plan after review
 
 Approve architecture first. Then request a concrete Rust installation step (system/user tool installation requires approval), verify stable MSVC compiler/linker/SDK with a minimal reviewed build, pin the working toolchain, and put generated target/cache output outside OneDrive. Do not install desktop packages until their phase needs them. [Tauri official prerequisites](https://v2.tauri.app/start/prerequisites/).

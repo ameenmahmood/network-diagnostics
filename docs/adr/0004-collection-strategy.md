@@ -1,6 +1,6 @@
 # ADR 0004: Bounded native collection and explicit timing quality
 
-Status: Proposed. Date: 2026-12-02.
+Status: Accepted as design direction by owner on 2026-12-02. Original proposal date: 2026-12-02. Implementation and validation are tracked separately.
 
 Context: system freezes can delay monitoring itself, producing apparent network symptoms. Serial probes, high-frequency command polling and unlimited tracing can distort the workload.
 

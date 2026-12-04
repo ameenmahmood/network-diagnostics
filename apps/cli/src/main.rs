@@ -1,0 +1,365 @@
+use clap::{Parser, Subcommand, ValueEnum};
+use diagnostic_model::{MonitorConfig, StoragePolicy};
+use diagnostic_storage::Store;
+use std::{net::IpAddr, path::PathBuf};
+
+#[cfg(windows)]
+mod monitor;
+type AppResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+#[derive(Parser)]
+#[command(
+    version,
+    about = "Local network measurement CLI; no automatic root-cause claims"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Read local interface/gateway candidates; does not send probes. Output is sensitive.
+    Discover {
+        #[arg(long)]
+        for_target: Option<IpAddr>,
+    },
+    /// Explicit opt-in active ICMP monitoring (max four targets, one Hz default).
+    Monitor {
+        #[arg(long = "target", required = true)]
+        targets: Vec<IpAddr>,
+        /// Also probe each supplied target's selected next-hop gateway, where usable.
+        #[arg(long)]
+        gateway: bool,
+        #[arg(long, default_value_t = 60)]
+        duration: u64,
+        #[arg(long, default_value_t = 1000)]
+        interval_ms: u64,
+        #[arg(long, default_value_t = 2000)]
+        timeout_ms: u32,
+    },
+    /// List up to 100 local sessions. Never starts monitoring.
+    History,
+    /// Inspect/configure local retention, or perform bounded idle maintenance.
+    Storage {
+        #[command(subcommand)]
+        command: StorageCommand,
+    },
+    /// Show method/route-specific reply statistics and inconclusive limitations.
+    Summary { session: String },
+    /// Save a local export. Default JSON redacts IP/device/interface identities.
+    Export {
+        session: String,
+        #[arg(long)]
+        output: PathBuf,
+        #[arg(long,value_enum,default_value_t=ExportFormat::Json)]
+        format: ExportFormat,
+        /// Deliberately include raw endpoint/route identities in JSON only.
+        #[arg(long)]
+        include_sensitive: bool,
+    },
+}
+#[derive(Clone, Copy, ValueEnum)]
+enum ExportFormat {
+    Json,
+    Csv,
+}
+
+#[derive(Subcommand)]
+enum StorageCommand {
+    Status,
+    /// Save a policy for future monitoring; this command does not delete sessions.
+    Configure {
+        #[arg(long)]
+        retention_days: Option<u32>,
+        #[arg(long)]
+        max_storage_mib: Option<u32>,
+    },
+    /// Expire old terminal sessions in bounded resumable batches while idle.
+    Maintain {
+        #[arg(long,default_value_t=16,value_parser=clap::value_parser!(u16).range(1..=128))]
+        steps: u16,
+        /// Explicit legacy DB rebuild with safety backup and ten-second VM budget.
+        #[arg(long)]
+        compact: bool,
+    },
+}
+
+fn runtime_directory() -> AppResult<PathBuf> {
+    let root = if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    } else {
+        std::env::var_os("XDG_STATE_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/state")))
+    }
+    .ok_or("OS user-local data location is unavailable")?;
+    let path = root.join("NetworkDiagnostic");
+    for name in ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"] {
+        if let Some(sync_root) = std::env::var_os(name) {
+            let normalized = path.to_string_lossy().replace('\\', "/").to_lowercase();
+            let prefix = PathBuf::from(sync_root)
+                .to_string_lossy()
+                .replace('\\', "/")
+                .to_lowercase();
+            if normalized == prefix || normalized.starts_with(&(prefix + "/")) {
+                return Err("runtime directory must be outside OneDrive".into());
+            }
+        }
+    }
+    Ok(path)
+}
+
+fn store() -> AppResult<Store> {
+    Ok(Store::open_readonly(
+        &runtime_directory()?.join("data/sessions.sqlite"),
+    )?)
+}
+
+fn lock_runtime() -> AppResult<std::fs::File> {
+    let root = runtime_directory()?;
+    std::fs::create_dir_all(&root)?;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(root.join("monitor.lock"))?;
+    file.try_lock()
+        .map_err(|error| format!("monitoring or storage maintenance is already active: {error}"))?;
+    Ok(file)
+}
+
+fn storage_command(command: StorageCommand) -> AppResult<()> {
+    let path = runtime_directory()?.join("data/sessions.sqlite");
+    if matches!(command, StorageCommand::Status) {
+        let value = if path.exists() {
+            serde_json::to_value(Store::open_readonly(&path)?.storage_status(current_utc_ns()?)?)?
+        } else {
+            serde_json::json!({"database_exists":false,"policy":StoragePolicy::default()})
+        };
+        println!("{}", serde_json::to_string_pretty(&value)?);
+        return Ok(());
+    }
+    if let StorageCommand::Configure {
+        retention_days: None,
+        max_storage_mib: None,
+    } = command
+    {
+        return Err("supply --retention-days and/or --max-storage-mib".into());
+    }
+    let migration_budget = if let StorageCommand::Configure {
+        retention_days,
+        max_storage_mib,
+    } = &command
+    {
+        let proposed = StoragePolicy {
+            retention_days: retention_days.unwrap_or(7),
+            max_storage_mib: max_storage_mib.unwrap_or(512),
+        };
+        proposed.validate()?;
+        proposed.max_storage_mib
+    } else {
+        512
+    };
+    let _lock = lock_runtime()?;
+    let mut store = Store::open_with_backup_budget(&path, migration_budget)?;
+    let recovered = store.recover_interrupted()?;
+    if recovered > 0 {
+        eprintln!("Marked {recovered} abandoned sessions interrupted.");
+    }
+    match command {
+        StorageCommand::Configure {
+            retention_days,
+            max_storage_mib,
+        } => {
+            let old = store.policy()?;
+            let policy = StoragePolicy {
+                retention_days: retention_days.unwrap_or(old.retention_days),
+                max_storage_mib: max_storage_mib.unwrap_or(old.max_storage_mib),
+            };
+            store.configure_policy(policy)?;
+            println!(
+                "Saved retention policy. Expiration is applied by idle maintenance or the next monitoring startup; reducing the budget does not delete evidence automatically."
+            );
+        }
+        StorageCommand::Maintain { steps, compact } => {
+            for _ in 0..steps {
+                let report = store.maintenance_step(current_utc_ns()?)?;
+                let done = !report.more_expired_data && report.pages_reclaimed == 0;
+                println!("{}", serde_json::to_string(&report)?);
+                if report.checkpoint_deferred || done {
+                    break;
+                }
+            }
+            if compact {
+                println!("{}", serde_json::to_string(&store.compact_legacy()?)?);
+            }
+        }
+        StorageCommand::Status => unreachable!(),
+    }
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&store.storage_status(current_utc_ns()?)?)?
+    );
+    Ok(())
+}
+
+fn current_utc_ns() -> AppResult<u64> {
+    Ok(std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos()
+        .try_into()?)
+}
+
+fn summary(store: &Store, session: &str) -> AppResult<()> {
+    let header = store.header(session)?;
+    println!(
+        "Session {session}; provenance={:?}; ICMP API observations only",
+        header.provenance
+    );
+    if let Some(end) = store.end_metadata(session)? {
+        println!(
+            "Scheduler coverage: missing due slots={}; explicit skipped/unavailable outcomes are reported separately.",
+            end["missing_due_slots"]
+        );
+    } else {
+        println!(
+            "Scheduler coverage: unknown (legacy session has no end-coverage record). Sample counts do not establish full configured duration."
+        );
+    }
+    for target in 0..header.config.targets.len() {
+        let id = format!("t{target}");
+        let items = store.observations(session, &id)?;
+        let mut groups = std::collections::BTreeMap::<(u64, u64), Vec<_>>::new();
+        for item in items {
+            groups
+                .entry((item.segment_id, item.route_epoch))
+                .or_default()
+                .push(item);
+        }
+        for ((segment, epoch), items) in groups {
+            let raw = diagnostic_core::statistics::summarize(&items, false);
+            let filtered = diagnostic_core::statistics::summarize(&items, true);
+            println!(
+                "{id} segment={segment} route={epoch}: replies={} timeouts={} other={} impaired={} RTT mean={:?} p95={:?} ms; probe_timeout_rate={:?}; RTT variation={:?} ms ({} pairs); quality_filtered_replies={}",
+                raw.replies,
+                raw.timeouts,
+                raw.other,
+                raw.impaired,
+                raw.mean_ms,
+                raw.p95_ms,
+                raw.timeout_rate,
+                raw.jitter_ms,
+                raw.jitter_pairs,
+                filtered.replies
+            );
+            println!(
+                "  unreachable={} local_errors={} skipped={} cancelled={} target_unavailable={}",
+                raw.unreachable, raw.local_errors, raw.skipped, raw.cancelled, raw.unavailable
+            );
+        }
+    }
+    println!(
+        "Root cause: inconclusive. ICMP timeouts do not establish game packet loss. System/frame evidence is not collected in this release."
+    );
+    Ok(())
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> std::process::ExitCode {
+    match run(Cli::parse()).await {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run(cli: Cli) -> AppResult<()> {
+    match cli.command {
+        Command::Discover { for_target } => {
+            #[cfg(windows)]
+            {
+                let interfaces = collector_windows::interfaces()?;
+                println!("{}", serde_json::to_string_pretty(&interfaces)?);
+                if let Some(target) = for_target {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&collector_windows::best_route(target)?)?
+                    );
+                }
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = for_target;
+                return Err(
+                    "live discovery is Windows-only; Linux collectors are not implemented".into(),
+                );
+            }
+        }
+        Command::Monitor {
+            targets,
+            gateway,
+            duration,
+            interval_ms,
+            timeout_ms,
+        } => {
+            let config = MonitorConfig {
+                targets,
+                interval_ms,
+                timeout_ms,
+                duration_seconds: duration,
+            };
+            config.validate()?;
+            #[cfg(windows)]
+            monitor::monitor(config, gateway).await?;
+            #[cfg(not(windows))]
+            {
+                let _ = (config, gateway);
+                return Err("live monitoring is Windows-only".into());
+            }
+        }
+        Command::History => {
+            if !runtime_directory()?.join("data/sessions.sqlite").exists() {
+                println!("No local sessions have been recorded.");
+                return Ok(());
+            }
+            for (id, state, utc) in store()?.history()? {
+                println!("{id}\t{state}\tUTC epoch ns={utc}");
+            }
+        }
+        Command::Storage { command } => storage_command(command)?,
+        Command::Summary { session } => store()?.read_snapshot(|store| summary(store, &session))?,
+        Command::Export {
+            session,
+            output,
+            format,
+            include_sensitive,
+        } => {
+            if include_sensitive && matches!(format, ExportFormat::Csv) {
+                return Err("CSV is always redacted; --include-sensitive applies to JSON".into());
+            }
+            let store = store()?;
+            if !store.exists(&session)? {
+                return Err("session was not found".into());
+            }
+            let format = match format {
+                ExportFormat::Json => diagnostic_storage::FileFormat::Json,
+                ExportFormat::Csv => diagnostic_storage::FileFormat::Csv,
+            };
+            store.export_file(&session, &output, format, include_sensitive)?;
+            println!(
+                "Saved {} export to {}. Review the file before sharing.",
+                if include_sensitive {
+                    "sensitive"
+                } else {
+                    "redacted"
+                },
+                output.display()
+            );
+        }
+    }
+    Ok(())
+}

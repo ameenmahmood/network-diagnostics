@@ -1,6 +1,10 @@
 # Dependency and licensing inventory
 
-Checked 2026-12-02. **Installed project runtime/development packages: none.** Foundation checker uses Python standard library. No Cargo/npm manifests or product lockfiles exist. Names below are candidates, not approved shipped dependencies. Exact versions and complete transitive inventories must be filled at adoption; no version placeholder is a reproducible build claim.
+Updated 2026-12-03. Phase 1 Rust dependencies are pinned in Cargo.toml/Cargo.lock; no frontend packages are installed. Internal workspace version is 0.1.1. Enabling existing rusqlite `backup`/`hooks` features adds no third-party packages; its pinned MIT license text was rechecked for this adoption. The original comparison table below is retained as design context. Exact current versions/licenses are in the generated [package inventory](dependency-inventory.json) and [CycloneDX source SBOM](sbom.cdx.json). These contain no runtime data or local paths.
+
+Adopted direct dependencies: serde 1.0.229, serde_json 1.0.154, Tokio 1.54.1, rusqlite 0.43.0, clap 4.6.10, thiserror 2.0.21 and Microsoft windows-sys 0.101.0. windows-sys provides the small raw FFI surface needed here without a larger generated object layer; owned wrappers enforce buffer/handle lifetime. Tokio also resolves windows-sys 0.61.2 transitively. Bundled libsqlite3-sys 0.40.0 contains SQLite 3.54.1. Exact Cargo packages/checksums and target-specific dependencies are recorded; current source inventory includes 56 third-party package entries.
+
+RustSec cargo-audit 0.23.0, downloaded from the official release and digest-verified, reported zero known matching vulnerabilities/no warnings against advisory DB commit `7a3b44c6877a878e00632e8177af5636e07403ee` (1,597 advisories) on 2026-12-03. This is an advisory check, not a security guarantee. Audit-tool archives: Windows SHA256 `aafeb61206730029601a72e669a12231f8674427e6248d02f6cb382cb36d56b4`, Linux SHA256 `b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59`. [Official RustSec release](https://github.com/RustSec/rustsec/releases/tag/cargo-audit/v0.23.0).
 
 | Candidate | Purpose / alternative | Published upstream terms and review status | Adoption gate |
 | --- | --- | --- | --- |

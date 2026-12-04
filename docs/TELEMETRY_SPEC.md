@@ -1,6 +1,6 @@
 # Proposed telemetry contract v0
 
-Status: design only; no schema/code committed as an implemented collector. Nullability, enum names and units are normative proposals for Phase 1 tests.
+Status: accepted contract, partially implemented by the Phase 1 network model. The typed probe/session subset is in diagnostic-model; the general metric envelope and later collector contracts remain planned. Current timing uses session-relative nanoseconds plus segment IDs and UTC anchors; no opaque Instant is persisted. See DEVELOPMENT.md and PHASE_1_VALIDATION.md for actual scope.
 
 ## Common observation envelope
 

@@ -1,0 +1,715 @@
+//! Local single-writer storage with transactional batches and explicit status.
+use diagnostic_model::{ClockAnchor, ProbeObservation, RouteInfo, SessionHeader};
+use rusqlite::{Connection, OptionalExtension, params};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+use thiserror::Error;
+
+mod maintenance;
+pub use maintenance::{MaintenanceReport, StorageStatus};
+pub const DATABASE_SCHEMA_VERSION: u32 = 2;
+const BASE_SCHEMA:&str="CREATE TABLE sessions(id TEXT PRIMARY KEY, created_ns INTEGER NOT NULL, state TEXT NOT NULL, header TEXT NOT NULL);
+CREATE TABLE observations(session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, target_id TEXT NOT NULL, segment INTEGER NOT NULL, epoch INTEGER NOT NULL, sequence INTEGER NOT NULL, completed_ns INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(session_id,target_id,segment,sequence));
+CREATE TABLE events(id INTEGER PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, monotonic_ns INTEGER NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL);
+CREATE INDEX observation_window ON observations(session_id,target_id,segment,epoch,sequence);";
+
+#[derive(Debug, Error)]
+pub enum StorageError {
+    #[error("database operation failed: {0}")]
+    Sql(#[from] rusqlite::Error),
+    #[error("session data is invalid: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("filesystem operation failed: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("{0}")]
+    Invalid(String),
+}
+type Result<T> = std::result::Result<T, StorageError>;
+
+pub enum FileFormat {
+    Json,
+    Csv,
+}
+
+struct TemporaryExport(PathBuf);
+impl Drop for TemporaryExport {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn sql_integer(value: u64) -> Result<i64> {
+    i64::try_from(value)
+        .map_err(|_| StorageError::Invalid("integer exceeds SQLite signed range".into()))
+}
+fn read_integer(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> {
+    u64::try_from(row.get::<_, i64>(index)?).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(
+            index,
+            rusqlite::types::Type::Integer,
+            Box::new(error),
+        )
+    })
+}
+
+pub struct Store {
+    connection: Connection,
+    path: Option<PathBuf>,
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Self> {
+        Self::open_with_backup_budget(path, 512)
+    }
+    /// A deliberately increased configuration budget may make room for a
+    /// consistent migration snapshot; policy is saved separately after opening.
+    pub fn open_with_backup_budget(path: &Path, max_storage_mib: u32) -> Result<Self> {
+        let policy = diagnostic_model::StoragePolicy {
+            max_storage_mib,
+            ..Default::default()
+        };
+        policy
+            .validate()
+            .map_err(|error| StorageError::Invalid(error.to_string()))?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let connection = Connection::open(path)?;
+        let mut result = Self {
+            connection,
+            path: Some(path.into()),
+        };
+        result.initialize_with_budget(policy.budget_bytes())?;
+        Ok(result)
+    }
+    #[cfg(test)]
+    fn memory() -> Result<Self> {
+        let mut value = Self {
+            connection: Connection::open_in_memory()?,
+            path: None,
+        };
+        value.initialize()?;
+        Ok(value)
+    }
+    #[cfg(test)]
+    fn initialize(&mut self) -> Result<()> {
+        self.initialize_with_budget(diagnostic_model::StoragePolicy::default().budget_bytes())
+    }
+    fn initialize_with_budget(&mut self, backup_budget: u64) -> Result<()> {
+        self.connection.busy_timeout(Duration::from_secs(5))?;
+        let version: u32 = self
+            .connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        if version > DATABASE_SCHEMA_VERSION {
+            return Err(StorageError::Invalid(
+                "database schema is newer than this application".into(),
+            ));
+        }
+        // Set incremental metadata before WAL initializes a new database header.
+        if version == 0 {
+            self.connection.pragma_update(None, "auto_vacuum", 2)?;
+        }
+        self.connection.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=4194304;")?;
+        if version == 1 {
+            self.migration_backup(backup_budget)?;
+        }
+        if version < DATABASE_SCHEMA_VERSION {
+            let transaction = self.connection.transaction()?;
+            if version == 0 {
+                transaction.execute_batch(BASE_SCHEMA)?;
+            }
+            transaction.execute_batch("CREATE TABLE storage_policy(id INTEGER PRIMARY KEY CHECK(id=1),retention_days INTEGER NOT NULL CHECK(retention_days BETWEEN 1 AND 365),max_storage_mib INTEGER NOT NULL CHECK(max_storage_mib BETWEEN 16 AND 8192));
+            INSERT INTO storage_policy VALUES(1,7,512);
+            CREATE INDEX events_session ON events(session_id,id);
+            PRAGMA user_version=2;")?;
+            transaction.commit()?;
+        }
+        self.apply_page_limit()?;
+        Ok(())
+    }
+    pub fn recover_interrupted(&self) -> Result<usize> {
+        // Caller holds the exclusive monitoring lock before recovery.
+        Ok(self.connection.execute(
+            "UPDATE sessions SET state='interrupted' WHERE state='running'",
+            [],
+        )?)
+    }
+    pub fn create_session(&self, header: &SessionHeader, utc_ns: u64) -> Result<()> {
+        header
+            .config
+            .validate()
+            .map_err(|e| StorageError::Invalid(e.to_string()))?;
+        self.connection.execute(
+            "INSERT INTO sessions VALUES(?1,?2,'running',?3)",
+            params![
+                header.session_id,
+                sql_integer(utc_ns)?,
+                serde_json::to_string(header)?
+            ],
+        )?;
+        Ok(())
+    }
+    pub fn write_batch(&mut self, session: &str, items: &[ProbeObservation]) -> Result<()> {
+        if items.len() > 256 {
+            return Err(StorageError::Invalid(
+                "writer batch exceeds 256 rows".into(),
+            ));
+        }
+        self.enforce_quota()?;
+        let transaction = self.connection.transaction()?;
+        for item in items {
+            item.validate()
+                .map_err(|e| StorageError::Invalid(e.to_string()))?;
+            transaction.execute(
+                "INSERT INTO observations VALUES(?1,?2,?3,?4,?5,?6,?7)",
+                params![
+                    session,
+                    item.target_id,
+                    sql_integer(item.segment_id)?,
+                    sql_integer(item.route_epoch)?,
+                    sql_integer(item.sequence)?,
+                    sql_integer(item.completed_ns)?,
+                    serde_json::to_string(item)?
+                ],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+    pub fn event(
+        &self,
+        session: &str,
+        ns: u64,
+        kind: &str,
+        value: &serde_json::Value,
+    ) -> Result<()> {
+        self.enforce_quota()?;
+        let json = serde_json::to_string(value)?;
+        if json.len() > 64 * 1024 {
+            return Err(StorageError::Invalid("event exceeds size limit".into()));
+        }
+        self.connection.execute(
+            "INSERT INTO events(session_id,monotonic_ns,kind,json) VALUES(?1,?2,?3,?4)",
+            params![session, sql_integer(ns)?, kind, json],
+        )?;
+        Ok(())
+    }
+    pub fn anchor(&self, session: &str, anchor: &ClockAnchor) -> Result<()> {
+        self.event(
+            session,
+            anchor.monotonic_ns,
+            "clock_anchor",
+            &serde_json::to_value(anchor)?,
+        )
+    }
+    pub fn route(
+        &self,
+        session: &str,
+        ns: u64,
+        target: &str,
+        epoch: u64,
+        route: Option<&RouteInfo>,
+    ) -> Result<()> {
+        self.event(
+            session,
+            ns,
+            "route",
+            &serde_json::json!({"target_id":target,"epoch":epoch,"route":route}),
+        )
+    }
+    pub fn finish(&self, session: &str, state: &str) -> Result<()> {
+        if !["completed", "interrupted"].contains(&state) {
+            return Err(StorageError::Invalid(
+                "invalid terminal session state".into(),
+            ));
+        }
+        self.connection.execute(
+            "UPDATE sessions SET state=?1 WHERE id=?2",
+            params![state, session],
+        )?;
+        if self.checkpoint_idle()? {
+            eprintln!(
+                "storage: final checkpoint deferred by an active reader; committed data remains in WAL"
+            );
+        }
+        Ok(())
+    }
+    pub fn history(&self) -> Result<Vec<(String, String, u64)>> {
+        let mut statement = self.connection.prepare(
+            "SELECT id,state,created_ns FROM sessions ORDER BY created_ns DESC LIMIT 100",
+        )?;
+        Ok(statement
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, read_integer(row, 2)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+    /// Keep multi-query consumers consistent with concurrent idle retention.
+    pub fn read_snapshot<T, E>(
+        &self,
+        read: impl FnOnce(&Self) -> std::result::Result<T, E>,
+    ) -> std::result::Result<T, E>
+    where
+        E: From<StorageError>,
+    {
+        let snapshot = self
+            .connection
+            .unchecked_transaction()
+            .map_err(StorageError::from)?;
+        let result = read(self)?;
+        snapshot.commit().map_err(StorageError::from)?;
+        Ok(result)
+    }
+    pub fn header(&self, session: &str) -> Result<SessionHeader> {
+        let state: String = self.connection.query_row(
+            "SELECT state FROM sessions WHERE id=?1",
+            [session],
+            |row| row.get(0),
+        )?;
+        if state == "purging" {
+            return Err(StorageError::Invalid(
+                "session has expired and retention cleanup is in progress".into(),
+            ));
+        }
+        let json: String = self.connection.query_row(
+            "SELECT header FROM sessions WHERE id=?1",
+            [session],
+            |row| row.get(0),
+        )?;
+        Ok(serde_json::from_str(&json)?)
+    }
+    pub fn end_metadata(&self, session: &str) -> Result<Option<serde_json::Value>> {
+        let value:Option<String>=self.connection.query_row("SELECT json FROM events WHERE session_id=?1 AND kind='session_end' ORDER BY id DESC LIMIT 1",[session],|row|row.get(0)).optional()?;
+        Ok(value.map(|text| serde_json::from_str(&text)).transpose()?)
+    }
+    pub fn observations(&self, session: &str, target: &str) -> Result<Vec<ProbeObservation>> {
+        let mut statement = self.connection.prepare("SELECT json FROM observations WHERE session_id=?1 AND target_id=?2 ORDER BY segment,epoch,sequence LIMIT 86401")?;
+        let mut result = Vec::new();
+        for row in statement.query_map(params![session, target], |row| row.get::<_, String>(0))? {
+            let value: ProbeObservation = serde_json::from_str(&row?)?;
+            value
+                .validate()
+                .map_err(|e| StorageError::Invalid(e.to_string()))?;
+            result.push(value);
+        }
+        if result.len() > 86400 {
+            return Err(StorageError::Invalid("observation limit exceeded".into()));
+        }
+        Ok(result)
+    }
+    pub fn export_json(
+        &self,
+        session: &str,
+        out: &mut dyn Write,
+        include_sensitive: bool,
+    ) -> Result<()> {
+        let snapshot = self.connection.unchecked_transaction()?;
+        let header = self.header(session)?;
+        let state: String = self.connection.query_row(
+            "SELECT state FROM sessions WHERE id=?1",
+            [session],
+            |row| row.get(0),
+        )?;
+        let metadata = if include_sensitive {
+            serde_json::to_value(header)?
+        } else {
+            serde_json::json!({"schema_version":header.schema_version,"session_id":header.session_id,"provenance":header.provenance,"platform":header.platform,"collector_version":header.collector_version,"target_count":header.config.targets.len(),"interval_ms":header.config.interval_ms,"timeout_ms":header.config.timeout_ms,"duration_seconds":header.config.duration_seconds})
+        };
+        write!(
+            out,
+            "{{\"redacted\":{},\"state\":{},\"header\":{},\"observations\":[",
+            !include_sensitive,
+            serde_json::to_string(&state)?,
+            metadata
+        )?;
+        let mut first = true;
+        let mut statement = self.connection.prepare(
+            "SELECT json FROM observations WHERE session_id=?1 ORDER BY target_id,segment,sequence",
+        )?;
+        for row in statement.query_map([session], |row| row.get::<_, String>(0))? {
+            let mut observation: ProbeObservation = serde_json::from_str(&row?)?;
+            observation
+                .validate()
+                .map_err(|error| StorageError::Invalid(error.to_string()))?;
+            if !include_sensitive {
+                observation.reason = None;
+            }
+            if !first {
+                write!(out, ",")?;
+            }
+            first = false;
+            serde_json::to_writer(&mut *out, &observation)?;
+        }
+        write!(out, "],\"events\":[")?;
+        first = true;
+        let mut statement = self.connection.prepare("SELECT monotonic_ns,kind,json FROM events WHERE session_id=?1 ORDER BY monotonic_ns,id")?;
+        for row in statement.query_map([session], |row| {
+            Ok((
+                read_integer(row, 0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })? {
+            let (ns, kind, json) = row?;
+            let value: serde_json::Value = serde_json::from_str(&json)?;
+            let value = if !include_sensitive && kind == "route" {
+                serde_json::json!({"target_id":value["target_id"],"epoch":value["epoch"],"route_available":!value["route"].is_null()})
+            } else {
+                value
+            };
+            if !first {
+                write!(out, ",")?;
+            }
+            first = false;
+            serde_json::to_writer(
+                &mut *out,
+                &serde_json::json!({"monotonic_ns":ns,"kind":kind,"data":value}),
+            )?;
+        }
+        writeln!(out, "]}}")?;
+        snapshot.commit()?;
+        Ok(())
+    }
+    /// Publish a fully written export atomically without replacing any existing
+    /// path. A hard link provides no-clobber semantics on Windows and Unix.
+    /// Filesystems without hard-link support return an explicit error.
+    pub fn export_file(
+        &self,
+        session: &str,
+        output: &Path,
+        format: FileFormat,
+        include_sensitive: bool,
+    ) -> Result<()> {
+        use std::{
+            fs::OpenOptions,
+            io::BufWriter,
+            sync::atomic::{AtomicU64, Ordering},
+            time::{SystemTime, UNIX_EPOCH},
+        };
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        if include_sensitive && matches!(format, FileFormat::Csv) {
+            return Err(StorageError::Invalid(
+                "CSV exports never include sensitive fields".into(),
+            ));
+        }
+        self.header(session)?;
+        let parent = output
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| StorageError::Invalid("system clock predates export epoch".into()))?
+            .as_nanos();
+        let temporary_path = parent.join(format!(
+            ".network-diagnostic-export-{stamp:x}-{:x}.tmp",
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary_path)?;
+        let temporary = TemporaryExport(temporary_path);
+        let mut writer = BufWriter::new(file);
+        match format {
+            FileFormat::Json => self.export_json(session, &mut writer, include_sensitive)?,
+            FileFormat::Csv => self.export_csv(session, &mut writer)?,
+        }
+        writer.flush()?;
+        writer.get_ref().sync_all()?;
+        drop(writer);
+        std::fs::hard_link(&temporary.0, output)?;
+        // Only the exact temporary file created above is ever removed. If this
+        // fails, the complete destination remains valid and Drop retries cleanup.
+        std::fs::remove_file(&temporary.0)?;
+        Ok(())
+    }
+    pub fn export_csv(&self, session: &str, out: &mut dyn Write) -> Result<()> {
+        let snapshot = self.connection.unchecked_transaction()?;
+        self.header(session)?;
+        writeln!(
+            out,
+            "target_id,sequence,segment_id,route_epoch,due_ns,dispatch_ns,complete_ns,outcome,api_rtt_ms,scheduling_impaired"
+        )?;
+        let mut statement = self.connection.prepare(
+            "SELECT json FROM observations WHERE session_id=?1 ORDER BY target_id,segment,sequence",
+        )?;
+        for row in statement.query_map([session], |row| row.get::<_, String>(0))? {
+            let value: ProbeObservation = serde_json::from_str(&row?)?;
+            value
+                .validate()
+                .map_err(|e| StorageError::Invalid(e.to_string()))?;
+            if !value.target_id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+                return Err(StorageError::Invalid("unsafe CSV target ID".into()));
+            }
+            writeln!(
+                out,
+                "{},{},{},{},{},{},{},{:?},{},{}",
+                value.target_id,
+                value.sequence,
+                value.segment_id,
+                value.route_epoch,
+                value.scheduled_due_ns,
+                value
+                    .dispatched_ns
+                    .map(|v| v.to_string())
+                    .unwrap_or_default(),
+                value.completed_ns,
+                value.outcome,
+                value.api_rtt_ms.map(|v| v.to_string()).unwrap_or_default(),
+                value.scheduling_impaired
+            )?;
+        }
+        snapshot.commit()?;
+        Ok(())
+    }
+    pub fn enforce_quota(&self) -> Result<()> {
+        if self.path.is_some()
+            && self.disk_bytes()? + self.backup_bytes()?
+                >= self.policy()?.budget_bytes() - maintenance::RESERVE
+        {
+            return Err(StorageError::Invalid("storage quota reached; collection stopped. Run storage status/maintain or deliberately raise the limit; no live evidence was deleted".into()));
+        }
+        Ok(())
+    }
+    pub fn exists(&self, session: &str) -> Result<bool> {
+        Ok(self
+            .connection
+            .query_row("SELECT 1 FROM sessions WHERE id=?1", [session], |_| Ok(()))
+            .optional()?
+            .is_some())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use diagnostic_model::{MonitorConfig, Outcome, Provenance, SendState};
+    pub(super) fn header() -> SessionHeader {
+        SessionHeader {
+            schema_version: 1,
+            session_id: "synthetic-session".into(),
+            provenance: Provenance::Synthetic,
+            collector_version: "test".into(),
+            platform: "synthetic".into(),
+            config: MonitorConfig {
+                targets: vec!["192.0.2.1".parse().unwrap()],
+                interval_ms: 1000,
+                timeout_ms: 1000,
+                duration_seconds: 5,
+            },
+        }
+    }
+    pub(super) fn observation() -> ProbeObservation {
+        ProbeObservation {
+            target_id: "t0".into(),
+            sequence: 0,
+            segment_id: 0,
+            route_epoch: 0,
+            scheduled_due_ns: 0,
+            dispatched_ns: Some(0),
+            completed_ns: 10,
+            outcome: Outcome::Reply,
+            api_rtt_ms: Some(1.0),
+            send_state: SendState::ApiSubmitted,
+            scheduling_impaired: false,
+            native_error: None,
+            reason: None,
+        }
+    }
+    #[test]
+    fn invalid_batch_rolls_back_and_crash_recovery_marks_interrupted() {
+        let mut store = Store::memory().unwrap();
+        let h = header();
+        store.create_session(&h, 1).unwrap();
+        let valid = observation();
+        let mut invalid = valid.clone();
+        invalid.sequence = 1;
+        invalid.api_rtt_ms = None;
+        assert!(
+            store
+                .write_batch(&h.session_id, &[valid.clone(), invalid])
+                .is_err()
+        );
+        assert!(store.observations(&h.session_id, "t0").unwrap().is_empty());
+        store.write_batch(&h.session_id, &[valid]).unwrap();
+        assert_eq!(store.recover_interrupted().unwrap(), 1);
+        assert_eq!(store.history().unwrap()[0].1, "interrupted");
+    }
+    #[test]
+    fn exports_redact_addresses_and_do_not_execute_csv_formulas() {
+        let mut store = Store::memory().unwrap();
+        let h = header();
+        store.create_session(&h, 1).unwrap();
+        let mut sample = observation();
+        sample.reason = Some("=SUM(1+1) private endpoint 192.0.2.99".into());
+        store.write_batch(&h.session_id, &[sample]).unwrap();
+        let route = RouteInfo {
+            source: "192.0.2.2".parse().unwrap(),
+            next_hop: "192.0.2.3".parse().unwrap(),
+            interface_index: 1,
+            interface_luid: 42,
+            route_metric: 0,
+            source_scope_id: 0,
+        };
+        store
+            .route(&h.session_id, 0, "t0", 0, Some(&route))
+            .unwrap();
+        let mut output = vec![];
+        store
+            .export_json(&h.session_id, &mut output, false)
+            .unwrap();
+        let text = String::from_utf8(output).unwrap();
+        assert!(!text.contains("192.0.2."));
+        let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(parsed["redacted"], true);
+        let mut csv = vec![];
+        store.export_csv(&h.session_id, &mut csv).unwrap();
+        assert!(!String::from_utf8(csv).unwrap().contains("SUM"));
+    }
+
+    #[test]
+    fn future_schema_is_rejected_before_journal_changes() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .pragma_update(None, "user_version", DATABASE_SCHEMA_VERSION + 1)
+            .unwrap();
+        let mut store = Store {
+            connection,
+            path: None,
+        };
+        assert!(matches!(store.initialize(), Err(StorageError::Invalid(_))));
+        let version: u32 = store
+            .connection
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, DATABASE_SCHEMA_VERSION + 1);
+    }
+
+    #[test]
+    fn failed_migration_does_not_leave_partial_schema() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute("CREATE TABLE sessions(existing_column TEXT)", [])
+            .unwrap();
+        let mut store = Store {
+            connection,
+            path: None,
+        };
+        assert!(store.initialize().is_err());
+        let count: i64 = store
+            .connection
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name='observations'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let version: u32 = store
+            .connection
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!((count, version), (0, 0));
+    }
+
+    #[test]
+    fn page_limit_simulates_disk_full_without_stressing_host() {
+        let mut store = Store::memory().unwrap();
+        let h = header();
+        store.create_session(&h, 1).unwrap();
+        let pages: i64 = store
+            .connection
+            .query_row("PRAGMA page_count", [], |r| r.get(0))
+            .unwrap();
+        store
+            .connection
+            .pragma_update(None, "max_page_count", pages)
+            .unwrap();
+        let batch: Vec<_> = (0..256)
+            .map(|sequence| {
+                let mut value = observation();
+                value.sequence = sequence;
+                value.reason = Some("x".repeat(256));
+                value
+            })
+            .collect();
+        assert!(matches!(
+            store.write_batch(&h.session_id, &batch),
+            Err(StorageError::Sql(_))
+        ));
+        assert!(store.observations(&h.session_id, "t0").unwrap().is_empty());
+    }
+
+    #[test]
+    fn sqlite_integer_overflow_is_explicit_and_atomic() {
+        assert!(sql_integer(u64::MAX).is_err());
+        let mut store = Store::memory().unwrap();
+        let h = header();
+        store.create_session(&h, 1).unwrap();
+        let mut value = observation();
+        value.completed_ns = u64::MAX;
+        assert!(matches!(
+            store.write_batch(&h.session_id, &[value]),
+            Err(StorageError::Invalid(_))
+        ));
+        assert!(store.observations(&h.session_id, "t0").unwrap().is_empty());
+    }
+
+    #[test]
+    fn atomic_export_never_overwrites_and_removes_failed_temporary_files() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let root = std::env::temp_dir().join(format!(
+            "nd-export-test-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let output = root.join("export.json");
+        let mut store = Store::memory().unwrap();
+        let h = header();
+        store.create_session(&h, 1).unwrap();
+        store.write_batch(&h.session_id, &[observation()]).unwrap();
+        store
+            .export_file(&h.session_id, &output, FileFormat::Json, false)
+            .unwrap();
+        let original = std::fs::read(&output).unwrap();
+        assert!(
+            store
+                .export_file(&h.session_id, &output, FileFormat::Json, false)
+                .is_err()
+        );
+        assert_eq!(std::fs::read(&output).unwrap(), original);
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+        assert!(
+            store
+                .export_file(
+                    "unknown",
+                    &root.join("absent.json"),
+                    FileFormat::Json,
+                    false
+                )
+                .is_err()
+        );
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+        store
+            .connection
+            .execute("UPDATE observations SET json='{}'", [])
+            .unwrap();
+        let failed_output = root.join("incomplete.json");
+        assert!(
+            store
+                .export_file(&h.session_id, &failed_output, FileFormat::Json, false)
+                .is_err()
+        );
+        assert!(!failed_output.exists());
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+        std::fs::remove_file(output).unwrap();
+        std::fs::remove_dir(root).unwrap();
+    }
+}

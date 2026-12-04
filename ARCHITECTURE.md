@@ -1,6 +1,6 @@
 # Proposed architecture
 
-Status: Proposed, 2026-12-02. Application components below are **not implemented**. Review [feasibility](docs/FEASIBILITY_REPORT.md) and [ADRs](docs/adr/README.md) before implementation.
+Status: architecture accepted by owner on 2026-12-02. The Phase 1 CLI/model/core/Windows/storage slice is implemented as an internal prototype. Desktop, advanced helper, Linux collectors and cross-domain rules remain planned. [Implementation guide](docs/DEVELOPMENT.md), [ADRs](docs/adr/README.md).
 
 ```mermaid
 flowchart TD

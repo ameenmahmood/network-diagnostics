@@ -1,6 +1,6 @@
 # ADR 0002: SQLite as the initial local store
 
-Status: Proposed. Date: 2026-12-02.
+Status: Accepted as design direction by owner on 2026-12-02. Original proposal date: 2026-12-02. Implementation and validation are tracked separately.
 
 Context: sessions/settings/evidence need transactions, indexed reads, migrations and crash behavior with no server. High-frequency telemetry must be batched and bounded.
 

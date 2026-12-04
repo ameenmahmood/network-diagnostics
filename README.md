@@ -2,7 +2,7 @@
 
 A planned local-first Windows application that investigates network and gaming performance problems using synchronized observations, explainable diagnostic rules, and repeatable follow-up tests.
 
-**Status: Phase 0 architecture proposal, awaiting review. No monitoring application, installer, collectors, or diagnostic engine has been implemented.** Documentation checks are the only executable functionality in this foundation.
+**Status: architecture approved; Phase 1 Windows network CLI implemented as an internal prototype.** It supports native discovery, explicit low-rate IPv4/IPv6 ICMP sessions, timing/quality flags, statistics, local SQLite sessions and redacted JSON/CSV exports. Phase 1 acceptance/compatibility/soak gates remain open. There is no desktop app, installer, synchronized system/game telemetry or root-cause engine yet.
 
 Start with the [feasibility and architecture report](docs/FEASIBILITY_REPORT.md), [architecture](ARCHITECTURE.md), and [Phase 1 implementation plan](docs/PHASE_1_PLAN.md). The report addresses all 26 requested initial review topics.
 
@@ -19,22 +19,37 @@ Core monitoring and diagnosis will work offline without accounts, subscriptions,
 - Later Tauri 2, React, TypeScript, and uPlot desktop interface, subject to review and measured feasibility.
 - Future Linux collectors behind shared contracts. No macOS or mobile implementation.
 
-These are proposals, not installed dependencies or verified product capabilities. See [ADRs](docs/adr/README.md) and the [capability matrix](docs/CAPABILITY_MATRIX.md).
+The architecture is approved. The Rust/SQLite network slice is implemented; the desktop and later collectors remain planned. See [ADRs](docs/adr/README.md), [capabilities](docs/CAPABILITY_MATRIX.md) and [current implementation limits](docs/DEVELOPMENT.md).
 
 ## Development
 
 The primary workspace is the current `Network Project` repository, explicitly selected by the owner on 2026-12-02. The pre-existing `network-diagnostics/` nested clone is excluded and left untouched. Do not create another clone inside this repository.
 
-For this documentation foundation, use Git and Python 3.11 or newer, with no third-party packages:
+Development prerequisites: Git, Python 3.11+, pinned Rust 1.100.1 and Windows MSVC/SDK. The isolated setup on this PC keeps generated artifacts outside OneDrive. Build and test:
 
 ```powershell
 python tools/check_docs.py
 git diff --check
+.\tools\dev.ps1 build --release --locked
+.\tools\dev.ps1 test --workspace --locked
 ```
 
-There are currently **no application install, build, or run commands**. Rust/Cargo are not available in the inspected environment. The [environment inventory](docs/ENVIRONMENT.md) records detected tools and setup prerequisites. System-wide installations need approval; none were performed.
+There is no installer yet. Run the built executable:
 
-After architecture approval, Phase 1 will add a pinned Rust toolchain, Cargo manifests, collector tests, and documented build/run commands. Runtime data and build output must reside outside OneDrive; see [storage](docs/STORAGE.md).
+```powershell
+$nd = Join-Path $env:LOCALAPPDATA 'NetworkDiagnosticDev\target\release\network-diagnostic.exe'
+& $nd --help
+& $nd discover
+& $nd monitor --target 127.0.0.1 --target ::1 --duration 10
+& $nd history
+& $nd storage status
+```
+
+`discover` prints sensitive local configuration and sends no probes. Monitoring is opt-in; no default external target is contacted. Add your deliberately selected external `--target` arguments and `--gateway` to include their selected next hop. Maximum four targets, minimum one-second interval, maximum two-second timeout and 24-hour session duration; scoped link-local IPv6 CLI targets are currently rejected explicitly.
+
+Data is stored in `%LOCALAPPDATA%\NetworkDiagnostic\data\sessions.sqlite`. Use `summary SESSION_ID` and `export SESSION_ID --output PATH --format json` (or `csv`). Export defaults to redacted data and refuses to overwrite existing files; JSON `--include-sensitive` is an explicit local-save opt-in. Review exports before sharing. See [development guide](docs/DEVELOPMENT.md), [acceptance evidence](docs/PHASE_1_VALIDATION.md) and [storage](docs/STORAGE.md).
+
+Storage defaults to seven days and 512 MiB. `storage configure --retention-days 7 --max-storage-mib 512` saves policy; `storage maintain --steps 16` performs bounded idle cleanup. Legacy rebuilds require explicit `--compact` and backup/working space. Retained migration backups count toward quota and can contain expired data; see the storage guide for limits.
 
 ## Documentation
 

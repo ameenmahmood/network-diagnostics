@@ -1,6 +1,6 @@
 # ADR 0001: Rust core with a deferred TypeScript desktop
 
-Status: Proposed. Date: 2026-12-02.
+Status: Accepted as design direction by owner on 2026-12-02. Original proposal date: 2026-12-02. Implementation and validation are tracked separately.
 
 Context: low observer overhead, Windows native APIs and a future Linux core favor a compiled, portable, memory-safe implementation. Exact performance must be measured; language choice cannot guarantee it.
 

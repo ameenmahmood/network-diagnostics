@@ -1,6 +1,6 @@
 # ADR 0007: Defer the desktop until measurement and diagnosis work
 
-Status: Proposed. Date: 2026-12-02.
+Status: Accepted as design direction by owner on 2026-12-02. Original proposal date: 2026-12-02. Implementation and validation are tracked separately.
 
 Context: polished graphs do not establish measurement or diagnostic validity. The UI must eventually support offline sessions, synchronized charts, keyboard/accessibility, tray and background-agent lifetime.
 

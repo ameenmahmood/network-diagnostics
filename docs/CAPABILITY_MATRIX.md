@@ -1,6 +1,6 @@
 # Capability and root-cause matrix
 
-Status: researched design, 2026-12-02. **No collector is implemented or locally verified.** D = documented API capability, P = integration prototype required, E = experimental, U = potentially unavailable. “Standard” means intended standard-user collection subject to ACLs/policy; it is not a tested permission guarantee.
+Status: researched design, 2026-12-02. The initial Windows network discovery/route/ICMP slice is now implemented with loopback and limited live validation; see PHASE_1_VALIDATION.md. Other rows describe proposed sources, not implemented collectors. D = documented API capability, P = integration prototype required, E = experimental, U = potentially unavailable. “Standard” means intended standard-user collection subject to ACLs/policy; it is not a tested permission guarantee.
 
 ## Platform telemetry comparison
 
