@@ -1,3 +1,4 @@
+use diagnostic_core::{launch::LaunchGate, route as route_policy};
 use diagnostic_model::{InterfaceInfo, Outcome, RouteInfo, SendState};
 use std::{
     ffi::c_void,
@@ -14,6 +15,8 @@ use windows_sys::Win32::{
 pub struct NativeError {
     pub operation: &'static str,
     pub code: u32,
+    /// Echo invocation is known even when an exceptional wait fails afterward.
+    pub echo_invoked_at: Option<std::time::Instant>,
 }
 impl std::fmt::Display for NativeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -82,19 +85,26 @@ pub fn best_route(target: IpAddr) -> Result<RouteInfo, NativeError> {
         return Err(NativeError {
             operation: "GetBestRoute2",
             code: status,
+            echo_invoked_at: None,
         });
     }
     let (source_address, source_scope_id) = decode_address(&source);
     // SAFETY: GetBestRoute2 initialized InterfaceLuid on successful return.
     let luid = unsafe { route.InterfaceLuid.Value };
-    Ok(RouteInfo {
+    let result = RouteInfo {
         source: source_address,
         next_hop: decode_address(&route.NextHop).0,
         interface_index: route.InterfaceIndex,
         interface_luid: luid,
         route_metric: route.Metric,
         source_scope_id,
-    })
+    };
+    route_policy::validate(target, &result).map_err(|_| NativeError {
+        operation: "GetBestRoute2(invalid_output)",
+        code: ERROR_INVALID_DATA,
+        echo_invoked_at: None,
+    })?;
+    Ok(result)
 }
 
 pub fn interfaces() -> Result<Vec<InterfaceInfo>, NativeError> {
@@ -130,6 +140,7 @@ pub fn interfaces() -> Result<Vec<InterfaceInfo>, NativeError> {
             return Err(NativeError {
                 operation: "GetAdaptersAddresses",
                 code,
+                echo_invoked_at: None,
             });
         }
         let mut result = vec![];
@@ -187,6 +198,7 @@ pub fn interfaces() -> Result<Vec<InterfaceInfo>, NativeError> {
     Err(NativeError {
         operation: "GetAdaptersAddresses(buffer limit)",
         code: ERROR_BUFFER_OVERFLOW,
+        echo_invoked_at: None,
     })
 }
 
@@ -246,6 +258,7 @@ impl RouteWatch {
             return Err(NativeError {
                 operation: "NotifyRouteChange2",
                 code,
+                echo_invoked_at: None,
             });
         }
         Ok(Self { handle, dirty })
@@ -297,32 +310,47 @@ impl Drop for EventHandle {
     }
 }
 
+#[derive(Debug)]
 pub struct ProbeReply {
     pub outcome: Outcome,
     pub rtt_ms: Option<f64>,
     pub code: Option<u32>,
     pub send_state: SendState,
-    pub api_invoked_at: std::time::Instant,
+    pub api_invoked_at: Option<std::time::Instant>,
 }
 impl ProbeReply {
     fn at(mut self, instant: std::time::Instant) -> Self {
-        self.api_invoked_at = instant;
+        self.api_invoked_at = Some(instant);
         self
     }
 }
 
-/// Event-based native request on a bounded blocking worker. Callers must join
+/// Event-based IPv4 / synchronous IPv6 on bounded workers. Callers must join
 /// workers before exit, never abort them and free in-flight request buffers.
 pub fn probe(
     target: IpAddr,
     route: &RouteInfo,
     timeout_ms: u32,
 ) -> Result<ProbeReply, NativeError> {
-    if !(100..=2000).contains(&timeout_ms) || target.is_ipv4() != route.source.is_ipv4() {
+    probe_with_gate(target, route, timeout_ms, &LaunchGate::default(), None)
+}
+
+pub fn probe_with_gate(
+    target: IpAddr,
+    route: &RouteInfo,
+    timeout_ms: u32,
+    gate: &LaunchGate,
+    deadline: Option<std::time::Instant>,
+) -> Result<ProbeReply, NativeError> {
+    if !(100..=2000).contains(&timeout_ms) || route_policy::validate(target, route).is_err() {
         return Err(NativeError {
             operation: "probe_configuration",
             code: ERROR_INVALID_PARAMETER,
+            echo_invoked_at: None,
         });
+    }
+    if gate.is_closed() {
+        return Ok(cancelled());
     }
     // SAFETY: native handle constructors require no caller-provided pointers.
     let handle = unsafe {
@@ -336,87 +364,119 @@ pub fn probe(
         return Err(last_error("IcmpCreateFile"));
     }
     let icmp = IcmpHandle(handle);
-    // SAFETY: default security, manual-reset unnamed event, no external pointers.
-    let event = EventHandle(unsafe { CreateEventW(null(), 1, 0, null()) });
-    if event.0.is_null() {
-        return Err(last_error("CreateEventW"));
-    }
+    let event = if target.is_ipv4() {
+        // SAFETY: default security, unnamed manual-reset event; no external pointers.
+        let handle = EventHandle(unsafe { CreateEventW(null(), 1, 0, null()) });
+        if handle.0.is_null() {
+            return Err(last_error("CreateEventW"));
+        }
+        Some(handle)
+    } else {
+        None
+    };
     let request = Box::new([0x4eu8; 32]);
     let mut reply = Box::new([0u64; 128]);
-    let source = socket_address(route.source, route.source_scope_id);
-    let destination = socket_address(target, 0);
+    let source = Box::new(socket_address(route.source, route.source_scope_id));
+    let destination = Box::new(socket_address(target, 0));
     let reply_size = size_of_val(&*reply) as u32;
-    let api_invoked_at = std::time::Instant::now();
     // SAFETY: all handles, IP-family-specific addresses, 32-byte payload and
     // aligned 1024-byte reply allocation live until the request event completes.
     // No APC callback. A request never outlives this worker's owned buffers.
-    let count = unsafe {
-        match target {
-            IpAddr::V4(address) => IcmpSendEcho2Ex(
-                icmp.0,
-                event.0,
-                None,
-                null(),
-                source.Ipv4.sin_addr.S_un.S_addr,
-                u32::from_ne_bytes(address.octets()),
-                request.as_ptr().cast(),
-                32,
-                null(),
-                reply.as_mut_ptr().cast(),
-                reply_size,
-                timeout_ms,
-            ),
-            IpAddr::V6(_) => Icmp6SendEcho2(
-                icmp.0,
-                event.0,
-                None,
-                null(),
-                &source.Ipv6,
-                &destination.Ipv6,
-                request.as_ptr().cast(),
-                32,
-                null(),
-                reply.as_mut_ptr().cast(),
-                reply_size,
-                timeout_ms,
-            ),
-        }
-    };
-    if count == 0 {
-        // SAFETY: GetLastError immediately follows the request on this thread.
-        let code = unsafe { GetLastError() };
-        if code != ERROR_IO_PENDING {
-            let mut result = classify_status(
-                code,
-                if code >= 11000 {
-                    SendState::ApiSubmitted
-                } else {
-                    SendState::SubmissionFailed
-                },
-            );
-            if code == 0 {
-                result.outcome = Outcome::LocalError;
+    let Some((count, code, api_invoked_at)) = gate
+        .submit(|| {
+            let api_invoked_at = std::time::Instant::now();
+            if deadline.is_some_and(|end| api_invoked_at >= end) {
+                return None;
             }
-            return Ok(result.at(api_invoked_at));
+            // SAFETY: validation establishes matching address families. Owned
+            // addresses and aligned request/reply buffers remain alive
+            // through synchronous IPv6 return or asynchronous IPv4 completion.
+            let count = unsafe {
+                match target {
+                    IpAddr::V4(address) => IcmpSendEcho2Ex(
+                        icmp.0,
+                        event.as_ref().unwrap().0,
+                        None,
+                        null(),
+                        source.Ipv4.sin_addr.S_un.S_addr,
+                        u32::from_ne_bytes(address.octets()),
+                        request.as_ptr().cast(),
+                        32,
+                        null(),
+                        reply.as_mut_ptr().cast(),
+                        reply_size,
+                        timeout_ms,
+                    ),
+                    IpAddr::V6(_) => Icmp6SendEcho2(
+                        icmp.0,
+                        // IPv6 asynchronous calls ignore Timeout per Microsoft. Use a
+                        // bounded synchronous request on this independent owned worker.
+                        null_mut(),
+                        None,
+                        null(),
+                        &source.Ipv6,
+                        &destination.Ipv6,
+                        request.as_ptr().cast(),
+                        32,
+                        null(),
+                        reply.as_mut_ptr().cast(),
+                        reply_size,
+                        timeout_ms,
+                    ),
+                }
+            };
+            // Capture the thread-local error before releasing the submission guard.
+            let code = if count == 0 {
+                // SAFETY: immediate thread-local error capture; no intervening API.
+                unsafe { GetLastError() }
+            } else {
+                NO_ERROR
+            };
+            Some((count, code, api_invoked_at))
+        })
+        .flatten()
+    else {
+        return Ok(cancelled());
+    };
+    let pending = pending_request(count, code);
+    if count == 0 && !pending {
+        let mut result = classify_status(
+            code,
+            if code >= 11000 {
+                SendState::ApiSubmitted
+            } else {
+                SendState::SubmissionFailed
+            },
+        );
+        if code == 0 {
+            result.outcome = Outcome::LocalError;
         }
+        return Ok(result.at(api_invoked_at));
+    }
+    if pending {
+        let Some(event_handle) = event.as_ref() else {
+            // A synchronous IPv6 request must not report pending. Fail closed
+            // and retain ownership rather than free possibly referenced memory.
+            std::mem::forget((icmp, event, request, reply, source, destination));
+            return Err(NativeError {
+                operation: "unexpected_ipv6_pending",
+                code: ERROR_IO_PENDING,
+                echo_invoked_at: Some(api_invoked_at),
+            });
+        };
         // SAFETY: retained event/buffers; native timeout is <=2000 ms. Waiting
         // for actual completion avoids freeing buffers on a user cancellation.
-        let wait = unsafe { WaitForSingleObject(event.0, INFINITE) };
+        let wait = unsafe { WaitForSingleObject(event_handle.0, INFINITE) };
         if wait != WAIT_OBJECT_0 {
-            let error = last_error("pending_wait_failed");
+            let mut error = last_error("pending_wait_failed");
+            error.echo_invoked_at = Some(api_invoked_at);
             // Keep pending buffers/handles alive on exceptional wait failure;
             // caller treats this as fatal and ends collection, preventing growth.
-            std::mem::forget((icmp, event, request, reply));
+            std::mem::forget((icmp, event, request, reply, source, destination));
             return Err(error);
         }
         // SAFETY: the signaled event means the owned buffer is ready to parse.
-        let parsed = unsafe {
-            if target.is_ipv4() {
-                IcmpParseReplies(reply.as_mut_ptr().cast(), reply_size)
-            } else {
-                Icmp6ParseReplies(reply.as_mut_ptr().cast(), reply_size)
-            }
-        };
+        let parsed = unsafe { IcmpParseReplies(reply.as_mut_ptr().cast(), reply_size) };
         if parsed == 0 {
             // SAFETY: immediate error retrieval for the parse operation.
             let mut result = classify_status(unsafe { GetLastError() }, SendState::ApiSubmitted);
@@ -444,11 +504,16 @@ pub fn probe(
     Ok(result.at(api_invoked_at))
 }
 
+fn pending_request(count: u32, code: u32) -> bool {
+    count == ERROR_IO_PENDING || (count == 0 && code == ERROR_IO_PENDING)
+}
+
 fn last_error(operation: &'static str) -> NativeError {
     NativeError {
         operation,
         // SAFETY: thread-local last error retrieval has no preconditions.
         code: unsafe { GetLastError() },
+        echo_invoked_at: None,
     }
 }
 
@@ -464,13 +529,56 @@ fn classify_status(code: u32, send_state: SendState) -> ProbeReply {
         rtt_ms: None,
         code: (code != 0).then_some(code),
         send_state,
-        api_invoked_at: std::time::Instant::now(),
+        api_invoked_at: None,
+    }
+}
+
+fn cancelled() -> ProbeReply {
+    ProbeReply {
+        outcome: Outcome::Cancelled,
+        rtt_ms: None,
+        code: None,
+        send_state: SendState::NotAttempted,
+        api_invoked_at: None,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pending_status_forms_and_closed_or_expired_launches_are_explicit() {
+        assert!(pending_request(0, ERROR_IO_PENDING));
+        assert!(pending_request(ERROR_IO_PENDING, NO_ERROR));
+        assert!(!pending_request(1, NO_ERROR));
+        assert!(!pending_request(0, ERROR_ACCESS_DENIED));
+        let route = RouteInfo {
+            source: "127.0.0.1".parse().unwrap(),
+            next_hop: "0.0.0.0".parse().unwrap(),
+            interface_index: 1,
+            interface_luid: 1,
+            route_metric: 0,
+            source_scope_id: 0,
+        };
+        let gate = LaunchGate::default();
+        gate.close();
+        let result =
+            probe_with_gate("127.0.0.1".parse().unwrap(), &route, 1000, &gate, None).unwrap();
+        assert_eq!(result.outcome, Outcome::Cancelled);
+        assert_eq!(result.send_state, SendState::NotAttempted);
+        assert!(result.api_invoked_at.is_none());
+        let open = LaunchGate::default();
+        let expired = probe_with_gate(
+            "127.0.0.1".parse().unwrap(),
+            &route,
+            1000,
+            &open,
+            Some(std::time::Instant::now() - std::time::Duration::from_secs(1)),
+        )
+        .unwrap();
+        assert_eq!(expired.outcome, Outcome::Cancelled);
+        assert!(expired.api_invoked_at.is_none());
+    }
     #[test]
     fn address_conversion_preserves_network_order_and_scope() {
         for ip in ["192.0.2.1", "2001:db8::1", "127.0.0.1", "::1"] {

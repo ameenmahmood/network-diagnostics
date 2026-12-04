@@ -51,6 +51,8 @@ Data is stored in `%LOCALAPPDATA%\NetworkDiagnostic\data\sessions.sqlite`. Use `
 
 `replay --input PATH` validates a bounded JSON export and recomputes statistics offline without creating runtime data or starting probes. It preserves unknown redacted identities and labels source claims separately from replay results. See [recording replay and limits](docs/RECORDING_REPLAY.md).
 
+Route lookups and probes run on bounded independent workers. Stop/error paths drain active work, and unavailable routes or pending-lookup gaps remain explicit. See [route/shutdown behavior and validation limits](docs/ROUTE_SHUTDOWN.md).
+
 Storage defaults to seven days and 512 MiB. `storage configure --retention-days 7 --max-storage-mib 512` saves policy; `storage maintain --steps 16` performs bounded idle cleanup. Legacy rebuilds require explicit `--compact` and backup/working space. Retained migration backups count toward quota and can contain expired data; see the storage guide for limits.
 
 ## Documentation

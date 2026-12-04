@@ -7,6 +7,7 @@ publish.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 diagnostic-model = { path = "../diagnostic-model" }
+diagnostic-core = { path = "../diagnostic-core" }
 windows-sys = { version = "=0.101.0", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_System_IO", "Win32_Security"] }
 
 [lints]

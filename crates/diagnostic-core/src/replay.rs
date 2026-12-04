@@ -31,7 +31,7 @@ pub struct Report<'a> {
 #[derive(Debug, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Coverage {
-    UnknownLegacy,
+    Unknown,
     RecordedWindow {
         horizon_ns: u64,
         full_configured_duration: bool,
@@ -57,17 +57,16 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
         })
         .collect();
     let config = recording.config();
-    let coverage =
-        recording
-            .end()
-            .map_or(Coverage::UnknownLegacy, |end| Coverage::RecordedWindow {
-                horizon_ns: end.stop_horizon_ns,
-                full_configured_duration: end.stop_horizon_ns
-                    == config.duration_seconds * 1_000_000_000,
-                expected_slots_per_target: end.expected_slots_per_target,
-                missing_due_slots: end.missing_due_slots,
-                complete_within_window: end.coverage_complete,
-            });
+    let coverage = recording
+        .end()
+        .map_or(Coverage::Unknown, |end| Coverage::RecordedWindow {
+            horizon_ns: end.stop_horizon_ns,
+            full_configured_duration: end.stop_horizon_ns
+                == config.duration_seconds * 1_000_000_000,
+            expected_slots_per_target: end.expected_slots_per_target,
+            missing_due_slots: end.missing_due_slots,
+            complete_within_window: end.coverage_complete,
+        });
     Report {
         analysis_version: "icmp-summary-v1",
         provenance: Provenance::Replay,
