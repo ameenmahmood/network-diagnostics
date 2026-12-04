@@ -1,0 +1,45 @@
+# Validation strategy
+
+Status: planned. Only documentation checks have run so far. No diagnostic accuracy, network collector, hardware, game or performance result is claimed.
+
+## Test layers and evidence
+
+| Layer | Examples | What it can establish |
+| --- | --- | --- |
+| Deterministic unit | Percentiles/jitter, due times, clock jumps, quotas, quality/confidence predicates | Algorithm behavior on specified inputs |
+| Synthetic replay | Healthy, loss, delayed scheduling, shared/independent faults, contradictory/missing evidence | Stable rule behavior and regression detection; not native validity |
+| Storage/import integration | Migrations, crash, disk-full, bounds, redaction, archive traversal, hostile types/sizes | Data integrity and parser/privacy boundaries |
+| Windows native integration | Interface/source selection, API outcomes, event subscription/permissions, sleep and cleanup | Behavior on the tested OS/configuration only |
+| Controlled lab | Approved delay/loss/DNS/link/load scenarios in isolated devices/VMs | Known introduced fault under declared conditions |
+| Real-world manual sessions | Owner's normal usage, manual lag markers, no assumed cause | Observations and hypotheses, not ground-truth causality |
+| Performance/game compatibility | Baseline/agent/UI A/B, specific games and anti-cheat versions | Measured overhead and compatibility for the tested matrix |
+
+## Diagnostic corpus
+
+Use versioned synthetic/sanitized fixtures with manifest: provenance, schema/rule versions, injected or independently established fault, exposure window, expected permissible findings/confidence ceiling, contradictory/absent evidence and forbidden claims. Keep authoring/training fixtures separate from held-out evaluation to avoid tuning and grading on the same examples.
+
+Include at least: healthy path; gateway filters echo but forwarding works; external target filters echo; one versus multiple external failures; delayed dispatch with normal API RTT; delayed completion without wire timing; host pressure plus independent upstream fault; unrelated CPU/disk activity coinciding with network event; adapter change/route/VPN epoch; sleep/clock jump; lost collector; missing GPU/frame capability; multiple simultaneous causes; rare short spike; long incident; manual symptom without measured anomaly.
+
+Before diagnostic preview, target ≥200 labeled event windows across ≥20 independent scenarios, including ≥50 healthy/confounded windows. Report counts by fault class and split, not only a pooled score. Proposed gates: ≥90% precision among asserted fault-domain findings, ≤5% healthy-window false alarms, zero falsely Confirmed root causes. Also report recall, inconclusive rate, coverage, confidence stratification and interval estimates; reaching precision by saying nothing is not success. No claim of calibrated real-world accuracy from synthetic data alone.
+
+Precision = correct asserted domain findings / all asserted domain findings. Recall = known fault windows correctly detected/localized / eligible known fault windows; report detected-only and localized separately. Healthy false alarm rate = healthy windows with unsupported alarm / healthy windows. Count multiple hypotheses transparently and predefine acceptable domain ambiguity per case. Never score an inconclusive result as a correct causal diagnosis.
+
+## Overhead protocol
+
+Record OS/build, CPU/GPU/RAM/storage, power mode, collector settings, agent/UI versions and baseline workload, without committing real identifiers. Measure agent and UI separately: CPU time delta divided by wall time × logical processor capacity, private bytes/working set, I/O rates and commit latency, handles/threads, queues/drops, database growth and actual network traffic.
+
+Baseline targets are mean agent CPU <1% of total machine capacity and private memory <100 MiB; report p95 and peaks too. Start with 30-minute smoke, then 24-hour soak. Document tools, warm-up and confidence intervals. Regressions/new collector changes justify reruns; no unbounded repetitive tests.
+
+For game impact, use ≥10 paired runs in randomized AB/BA order with a repeatable scene, same settings and capped/uncapped policy, frame-source definition and recorded thermal state. Proposed gate: upper uncertainty bound ≤2% mean-FPS degradation and ≤5% p99 frame-time degradation; if noise prevents inference, result is inconclusive and test design must improve. Test agent-only and agent+UI separately. These are provisional engineering thresholds, not achieved guarantees or universal gamer perceptibility limits.
+
+## Safety and permissions
+
+No fault injection, saturation, adapter disablement, router/VPN reconfiguration, aggressive tracing, hardware stress or packet capture on the owner's active PC without approval. Prefer deterministic virtual-time and lab replay. Obtain consent for any elevated integration test or specific anti-cheat/game session. No security disabling or bypass. Denied capability tests should verify graceful degradation rather than automatically retrying as administrator.
+
+## CI staging
+
+Foundation: local Markdown link/style validation and whitespace checks only, read-only permissions, one short Linux job, no cache/artifact uploads or schedules. This does not validate product portability.
+
+Phase 1: locked Windows build, rustfmt, clippy with warnings reviewed, core unit/replay/storage tests, optional portable core Linux job, exact dependency checks and license inventory. Mock tests in ordinary CI; permission-specific native/lab checks are explicit, separately reported. No live third-party probing or paid infrastructure in CI.
+
+Later: importer fuzzing, API cancellation stress in a controlled harness, UI accessibility/interaction tests, long-duration manual/lab runs and release-security verification. Public software release remains a separate approval gate.
