@@ -18,6 +18,7 @@ Accept one regular UTF-8 JSON file in the existing export shape: `redacted`, `st
 | Observation count | 345,600; file byte limit may bind earlier |
 | Event count / individual raw payload | 65,536 / 64 KiB |
 | Targets / clock-route summary groups | 4 / 4,096 |
+| Header text | Session ID: 96 ASCII token characters; platform/collector version: 128 UTF-8 bytes each |
 | Session configuration | Existing 1–86,400 seconds, 1–60-second interval, 100–2,000 ms timeout |
 | Relative completion/event times | At most seven days to accommodate collection pauses |
 | Finite replay RTT | 0–60,000 ms; an interchange guard, not an accuracy claim |
