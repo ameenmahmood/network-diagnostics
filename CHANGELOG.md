@@ -7,6 +7,7 @@
 - Add deterministic recording mutation corpus v1: six seeds, 3,072 generated mutation attempts, 23 exact invalid-contract cases, fragmented/interrupted readers and observation-order invariance. Check replay determinism, metrics/counts and canary privacy. This is a bounded smoke corpus; coverage-guided fuzzing, power-loss and broad recovery gates remain open.
 - The earlier recovery/mutation corpus changed no shipping behavior, schema, package version or dependencies (internal 0.1.4). Current advisory audit passes on 2026-12-05.
 - Fix timestamp-only temporary-directory collisions exposed by hosted Windows replay tests. Reuse a test-only allocator with a process counter, exclusive creation and bounded collision retries across storage/CLI fixtures. Add a deterministic identical-clock/concurrency/existing-path/exhaustion regression; preserve pre-existing artifacts.
+- Fix the worker-panic fixture's sleep-based ordering exposed by a hosted Windows rerun. The panicking route now waits for prepared probe work, which waits for actual admission closure before attempting submission. Assert cancellation, no submission, drained ownership and unknown coverage; shipping coordinator behavior is unchanged.
 
 ## Unreleased — 2026-12-04
 

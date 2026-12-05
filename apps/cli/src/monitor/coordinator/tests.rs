@@ -592,10 +592,6 @@ impl ProbeBackend for PanicRoute {
                 .unwrap();
             panic!("synthetic route worker panic");
         }
-        self.active.fetch_add(1, Ordering::AcqRel);
-        self.entered.send(()).unwrap();
-        std::thread::sleep(Duration::from_millis(150));
-        self.active.fetch_sub(1, Ordering::AcqRel);
         Ok(route_for(target))
     }
     fn probe(
@@ -606,8 +602,19 @@ impl ProbeBackend for PanicRoute {
         gate: &LaunchGate,
         deadline: Instant,
     ) -> Result<collector_windows::ProbeReply, collector_windows::NativeError> {
+        self.active.fetch_add(1, Ordering::AcqRel);
         self.probes.fetch_add(1, Ordering::AcqRel);
-        Ok(reply(gate, deadline, Duration::ZERO))
+        // Hold prepared work until the coordinator observes the other worker's
+        // panic and closes admission. A sleep cannot establish that ordering.
+        self.entered.try_send(()).unwrap();
+        let watchdog = Instant::now() + Duration::from_secs(3);
+        while !gate.is_closed() {
+            assert!(Instant::now() < watchdog, "panic did not close admission");
+            std::thread::yield_now();
+        }
+        let result = reply(gate, deadline, Duration::ZERO);
+        self.active.fetch_sub(1, Ordering::AcqRel);
+        Ok(result)
     }
 }
 #[tokio::test]
@@ -628,7 +635,13 @@ async fn worker_panic_drains_other_workers_and_never_claims_complete_coverage() 
     drop(sender);
     let saved = messages(receiver);
     assert_eq!(backend.active.load(Ordering::Acquire), 0);
-    assert_eq!(backend.probes.load(Ordering::Acquire), 0);
+    assert!(backend.probes.load(Ordering::Acquire) >= 1);
+    let observed = samples(&saved);
+    assert!(!observed.is_empty());
+    assert!(observed.iter().all(|v| v.target_id == "t1"
+        && v.outcome == Outcome::Cancelled
+        && v.send_state == SendState::NotAttempted
+        && v.dispatched_ns.is_none()));
     assert!(
         !saved
             .iter()
