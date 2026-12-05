@@ -2,6 +2,8 @@
 
 Updated 2026-12-05. **Internal functional prototype; full Phase 1 acceptance is open.** No system/game diagnostic cause has been established. The owner's architecture approval is recorded separately from measured capability results.
 
+PRs #3–#8 are now integrated into main through [PR #8](https://github.com/ameenmahmood/network-diagnostics/pull/8), with all original commits preserved. Tested candidate `81270dc`, GitHub's proposed merge and actual integration `ee65717` have identical file trees. [Candidate Windows/Linux/advisory checks passed](https://github.com/ameenmahmood/network-diagnostics/actions/runs/47576505954) and [candidate documentation passed](https://github.com/ameenmahmood/network-diagnostics/actions/runs/47576506037). Current post-merge results belong in PROJECT_STATUS.md. Earlier draft/unmerged references below are historical; the owner now authorizes careful tested merges without repeated permission, while other approval and acceptance gates remain.
+
 ## Checks performed
 
 - Rust 1.100.1 MSVC compilation/linking and release build succeeded using existing C++/SDK tooling and isolated external caches.
