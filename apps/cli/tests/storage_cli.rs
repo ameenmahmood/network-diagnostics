@@ -23,6 +23,14 @@ fn storage_commands_persist_validate_and_respect_writer_lock() {
         false
     );
     assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
+    let missing = run(&root, &["storage", "check"]);
+    assert!(!missing.status.success());
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&missing.stdout).unwrap()["status"],
+        "missing"
+    );
+    assert!(run(&root, &["storage", "backups", "list"]).status.success());
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
     for args in [
         vec!["storage", "configure", "--retention-days", "0"],
         vec!["storage", "configure", "--max-storage-mib", "15"],
@@ -67,6 +75,16 @@ fn storage_commands_persist_validate_and_respect_writer_lock() {
         .open(root.join("NetworkDiagnostic/monitor.lock"))
         .unwrap();
     lock.try_lock().unwrap();
+    let checked = run(&root, &["storage", "check"]);
+    assert!(
+        checked.status.success(),
+        "{}",
+        String::from_utf8_lossy(&checked.stderr)
+    );
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&checked.stdout).unwrap()["status"],
+        "passed"
+    );
     let refused = run(&root, &["storage", "maintain", "--steps", "1"]);
     assert!(!refused.status.success());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("already active"));
@@ -136,6 +154,28 @@ fn storage_commands_persist_validate_and_respect_writer_lock() {
     );
     assert!(!oldest.exists());
     assert!(newest.exists());
+    std::fs::write(
+        data.join("sessions.sqlite"),
+        b"SYNTHETIC_PRIVATE_CANARY not SQLite",
+    )
+    .unwrap();
+    let checked = run(&root, &["storage", "check"]);
+    assert!(!checked.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&checked.stdout).unwrap();
+    assert_eq!(report["status"], "unsupported");
+    assert_eq!(report["reason"], "not_database");
+    assert!(!String::from_utf8_lossy(&checked.stderr).contains("CANARY"));
+    assert!(!String::from_utf8_lossy(&checked.stdout).contains("CANARY"));
+    let listed = run(&root, &["storage", "backups", "list"]);
+    assert!(listed.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&listed.stdout).unwrap();
+    assert_eq!(report["entries"][0]["inspection"]["status"], "passed");
+    let refused = run(&root, &["storage", "backups", "prune", "--apply"]);
+    assert!(!refused.status.success());
+    assert!(newest.exists());
+    std::fs::remove_file(data.join("sessions.sqlite")).unwrap();
+    assert!(run(&root, &["storage", "backups", "list"]).status.success());
+    assert!(!data.join("sessions.sqlite").exists());
     let resolved = root.canonicalize().unwrap();
     assert!(resolved.starts_with(temp));
     assert!(

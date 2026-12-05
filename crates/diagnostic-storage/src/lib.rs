@@ -13,10 +13,13 @@ mod maintenance;
 pub use maintenance::{MaintenanceReport, StorageStatus};
 mod backups;
 mod space;
+mod validation;
 pub use backups::{
     BackupEntry, BackupInventory, BackupPrunePolicy, BackupPruneReport, BackupValidation,
+    backup_inventory_at,
 };
 pub use space::{SPACE_FLOOR_BYTES, SpaceStatus};
+pub use validation::{CheckReason, CheckStatus, ValidationReport, check_database};
 pub const DATABASE_SCHEMA_VERSION: u32 = 2;
 const BASE_SCHEMA:&str="CREATE TABLE sessions(id TEXT PRIMARY KEY, created_ns INTEGER NOT NULL, state TEXT NOT NULL, header TEXT NOT NULL);
 CREATE TABLE observations(session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, target_id TEXT NOT NULL, segment INTEGER NOT NULL, epoch INTEGER NOT NULL, sequence INTEGER NOT NULL, completed_ns INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(session_id,target_id,segment,sequence));
@@ -33,6 +36,8 @@ pub enum StorageError {
     Io(#[from] std::io::Error),
     #[error("{0}")]
     Invalid(String),
+    #[error("storage validation did not establish readability: {0:?}")]
+    Validation(ValidationReport),
     #[error(
         "available volume space {available_bytes} bytes is below the required reserve {required_bytes} bytes; persistence paused"
     )]

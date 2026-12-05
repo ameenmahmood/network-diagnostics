@@ -73,6 +73,8 @@ enum ExportFormat {
 #[derive(Subcommand)]
 enum StorageCommand {
     Status,
+    /// Check SQLite/schema readability without migration, recovery or repair.
+    Check,
     /// Inspect or explicitly prune closed safety backups while idle.
     Backups {
         #[command(subcommand)]
@@ -179,20 +181,44 @@ fn lock_runtime() -> AppResult<std::fs::File> {
     Ok(file)
 }
 
+fn storage_open_error(path: &std::path::Path) -> diagnostic_storage::StorageError {
+    let mut report = diagnostic_storage::check_database(path);
+    if report.status == diagnostic_storage::CheckStatus::Passed {
+        report.status = diagnostic_storage::CheckStatus::Inconclusive;
+        report.reason = diagnostic_storage::CheckReason::ChangedDuringCheck;
+    }
+    diagnostic_storage::StorageError::Validation(report)
+}
 fn storage_command(command: StorageCommand) -> AppResult<()> {
     let path = runtime_directory()?.join("data/sessions.sqlite");
+    if matches!(command, StorageCommand::Check) {
+        let report = diagnostic_storage::check_database(&path);
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        if report.status != diagnostic_storage::CheckStatus::Passed {
+            return Err(
+                "storage readability was not established; see structured check result".into(),
+            );
+        }
+        return Ok(());
+    }
     if let StorageCommand::Backups { command } = command {
-        if !path.exists() {
-            println!("No local database; backup inspection requires an existing database.");
+        if matches!(command, BackupCommand::List) {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&diagnostic_storage::backup_inventory_at(&path)?)?
+            );
             return Ok(());
+        }
+        if !path.is_file() {
+            return Err(storage_open_error(&path).into());
         }
         let _lock = match command {
             BackupCommand::Prune { .. } => Some(lock_runtime()?),
             BackupCommand::List => None,
         };
-        let store = Store::open_readonly(&path)?;
+        let store = Store::open_readonly(&path).map_err(|_| storage_open_error(&path))?;
         let value = match command {
-            BackupCommand::List => serde_json::to_value(store.backup_inventory()?)?,
+            BackupCommand::List => unreachable!(),
             BackupCommand::Prune {
                 keep_latest,
                 older_than_days,
@@ -281,7 +307,9 @@ fn storage_command(command: StorageCommand) -> AppResult<()> {
                 println!("{}", serde_json::to_string(&store.compact_legacy()?)?);
             }
         }
-        StorageCommand::Status | StorageCommand::Backups { .. } => unreachable!(),
+        StorageCommand::Status | StorageCommand::Check | StorageCommand::Backups { .. } => {
+            unreachable!()
+        }
     }
     println!(
         "{}",
