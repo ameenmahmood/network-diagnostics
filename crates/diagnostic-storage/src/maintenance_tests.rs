@@ -7,15 +7,11 @@ pub(crate) struct Fixture {
 }
 impl Fixture {
     pub(crate) fn new() -> Self {
-        let root = std::env::temp_dir().canonicalize().unwrap().join(format!(
-            "nd-storage-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir(&root).unwrap();
+        let root = crate::test_temp::directory(
+            &std::env::temp_dir().canonicalize().unwrap(),
+            "nd-storage-",
+        )
+        .unwrap();
         let path = root.join("sessions.sqlite");
         Self { root, path }
     }

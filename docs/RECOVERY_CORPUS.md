@@ -17,6 +17,8 @@ Reopened fixtures also pass SQLite integrity and foreign-key checks. Five separa
 
 The handshake budget is 20 seconds, with a test-child orphan watchdog at 30 seconds. Cleanup first drains the owned child; directory removal verifies the canonical target is under the canonical OS temporary root with the fixture prefix. The helper environment variables are used only in a test binary. No product diagnostic process, real session, user backup, network target or OS configuration participates.
 
+An additional hosted Windows rerun exposed timestamp-only fixture-name collisions between parallel replay tests. Shared test-only allocation now combines a process counter with the PID/time label, exclusively creates each directory and retries at most 32 existing-path collisions. It never adopts or removes a colliding directory. The regression injects identical clock values, exercises eight concurrent callers, preserves an existing sentinel, tests bounded exhaustion and rejects path-like prefixes. Storage, export, replay, storage-CLI and native-CLI fixtures reuse this allocator. No host clock or environment is changed to reproduce the collision.
+
 Process termination leaves the operating system and storage stack running. It does not establish power-loss durability, torn-sector recovery, flush correctness or hardware/filesystem behavior. WAL state belongs with its database; these tests inspect/reopen the complete fixture rather than copy an open main file alone. Hardware failure and broader storage-fault testing remain separate gates. [SQLite WAL](https://sqlite.org/wal.html), [atomic commit assumptions](https://sqlite.org/atomiccommit.html).
 
 ## Recording mutation smoke corpus
