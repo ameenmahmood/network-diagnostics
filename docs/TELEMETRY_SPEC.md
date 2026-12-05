@@ -2,6 +2,8 @@
 
 Status: accepted contract, partially implemented by the Phase 1 network model. The typed probe/session subset is in diagnostic-model; the general metric envelope and later collector contracts remain planned. Current timing uses session-relative nanoseconds plus segment IDs and UTC anchors; no opaque Instant is persisted. See DEVELOPMENT.md and PHASE_1_VALIDATION.md for actual scope.
 
+Internal 0.1.2 loads the current exported schema v1 through [bounded offline replay](RECORDING_REPLAY.md). Replay provenance is separate from untrusted reported source provenance/state. Redacted headers retain target count/timing without invented addresses. End windows and explicit gaps are reconciled before summaries; absent legacy end metadata stays unknown. The complete manifest/metric envelope below remains design direction.
+
 ## Common observation envelope
 
 | Field | Representation / purpose |

@@ -1,0 +1,51 @@
+# Synthetic storage and replay resource measurements
+
+Experiment v1, 2026-12-05. This is a bounded offline size/boundary check on one Windows development machine, not a monitoring-overhead, cold-cache, game-impact or soak acceptance result. No external probes, real user database/backup, pruning, system changes, installations or host fault injection were used. Raw generated data and per-process measurements remain outside Git/OneDrive; only synthetic fixture definitions and aggregate findings are committed.
+
+## Reproduction and bounds
+
+Use the existing approved isolated toolchain and external output directory:
+
+```powershell
+.\tools\dev.ps1 -CargoArgs @('build','--release','--locked','-p','diagnostic-storage','--example','resource_fixture')
+.\tools\dev.ps1 -CargoArgs @('build','--release','--locked','-p','network-diagnostic')
+$release = Join-Path $env:LOCALAPPDATA 'NetworkDiagnosticDev\target\release'
+python -B tools/resource_probe.py --cli "$release\network-diagnostic.exe" --fixture "$release\examples\resource_fixture.exe"
+# Small harness smoke only:
+python -B tools/resource_probe.py --cli "$release\network-diagnostic.exe" --fixture "$release\examples\resource_fixture.exe" --quick
+python -B -m unittest discover -s tools/tests -p test_resource_probe.py
+```
+
+The Windows-only runner exclusively allocates a fresh directory under `%LOCALAPPDATA%\NetworkDiagnosticDev\resource-probes`, rejects source/OneDrive destinations and requires at least 2 GiB free space. Each full experiment retains approximately 351 MiB of files, with a 512 MiB checked artifact budget, 60-second per-child watchdog and 8 MiB checked output limit. These are cooperative checks, not kernel-enforced quotas or guarantees against blocked process creation/I/O. Runs are explicit; repeated runs retain additional directories. No automatic recursive cleanup or monitoring schedule is installed. Do not invoke the low-level fixture example against a real diagnostic directory; it refuses an existing output directory and caps rows at 131,072.
+
+The fixture example uses the public Store API to create one four-target Synthetic session, write batches of at most 256 observations and a complete session-end event, checkpoint/close SQLite and publish a redacted JSON export. Reserved documentation addresses are synthetic configuration only; the generator cannot send probes. Two ordinary unmarked standalone copies are created per size and inspected as legacy copies; no backup marker/authenticity is forged and none is pruned.
+
+The full series measures three separate CLI processes per size/command: `storage check`, `replay` and `storage backups list`. It checks replay provenance/counts/coverage, typed check/inventory outcomes and SHA256 preservation of every generated input/copy. Valid trailing JSON whitespace pads the largest recording to exactly 64 MiB; three replays must succeed. One 64 MiB + 1-byte file must produce the fixed limit error. Both boundary inputs remain unchanged and replay creates no runtime directory. There are 34 checked child results including three fixture-generation processes; generation timings are separate from read-command findings.
+
+## Measurement semantics
+
+Wall duration uses Python's monotonic performance counter around process launch, monitoring and final queries, including process startup and observer overhead. CPU seconds use the child's kernel + user time; this is not a machine-capacity CPU percentage. Short measured CPU values include zero and 15.625 ms increments and cannot support precise sub-interval CPU comparisons. [Python subprocess semantics](https://docs.python.org/3/library/subprocess.html), [Windows GetProcessTimes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes).
+
+The runner opens only its own child's query-only process handle, samples approximately every 10 ms and closes that handle after synchronous queries. Python Popen retains ownership of its separate process/wait handle. Memory fields distinguish the maximum observed OS lifetime-peak working-set/commit counters from maximum sampled current private bytes. These are not interchangeable: working set measures resident pages; commit/private bytes do not mean resident RAM. A last successful query may precede process completion, so observed peaks can be lower bounds; private sampling can miss brief peaks. Denied/missing counters are null with numeric error codes, never invented zeroes. No native messages, paths, process identifiers, host identifiers or environment are copied into the report. [GetProcessMemoryInfo](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessmemoryinfo), [PROCESS_MEMORY_COUNTERS_EX definitions](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters_ex).
+
+## Observed results
+
+Final optimized release CLI SHA256: `b433b7457956d9c1ce338fc7502eea1cad5a747e8bfeeb11da48c9450704340e`. Fixture generator SHA256: `1ad7607ff76ac323a73353761c6ec25be44a475bdfb3a9dc41aac9bfa2fd3174`. Final series ran at UTC anchors 2026-12-05 22:01:04–22:01:13. All 34 command contracts passed, all inspected copies/checks passed, all input hashes matched, and no counter read reported a native error. The table excludes generation and gives observed ranges over three fresh processes; caches were not flushed and test order was not randomized.
+
+| Observations | SQLite bytes | JSON bytes | Check wall ms | Replay wall ms | Two-copy inventory wall ms |
+| --- | --- | --- | --- | --- | --- |
+| 1,024 | 475,136 | 285,956 | 37–260 | 38–41 | 37–41 |
+| 16,384 | 7,028,736 | 4,644,745 | 49–51 | 49–76 | 59–72 |
+| 131,072 | 56,090,624 | 37,643,498 | 167–177 | 218–225 | 285–309 |
+
+Largest ordinary replay: maximum observed OS peak working set 70.44 MiB, peak commit 98.11 MiB, sampled private 98.06 MiB and CPU 187.5–203.125 ms. Largest main checks: working set 8.80 MiB, peak commit 3.31 MiB and CPU 140.625 ms. Two largest-copy inventories: working set 8.83 MiB, peak commit 3.55 MiB and CPU 250–281.25 ms. The small-case 259 ms outlier is retained; background development/scheduling and observer effects were not isolated.
+
+The byte-boundary experiment found speculative whole-file input-buffer growth. Before correction, the exact 64 MiB valid replay reached observed peak commit 194.30 MiB, sampled private 194.24 MiB and working set 134.41 MiB. The 64 MiB + 1 rejection had similar allocation. Moving only the overflow byte did not change that observation. The final reader uses fixed-size reads, fallible capped geometric input-buffer reservation and a separate one-byte overflow sentinel, avoiding the whole-file reader's speculative EOF growth. Its exact-limit replay reached peak commit 98.08 MiB, sampled private 98.06 MiB and working set 88.57 MiB over three runs (251–276 ms wall; 218.75–250 ms CPU). The over-limit rejection reached peak commit 98.04 MiB and working set 70.43 MiB in one 93 ms process. This is an observed allocation improvement, not a generalized speedup. [Rust Read semantics](https://doc.rust-lang.org/std/io/trait.Read.html), [fallible exact Vec reservation and allocator limits](https://doc.rust-lang.org/std/vec/struct.Vec.html#method.try_reserve_exact).
+
+Accepted formats, 64 MiB input/one-extra-byte consumption and privacy remain unchanged. Input reservation failure now has a fixed explicit error. The new regression covers power-of-two/non-power-of-two buffer capacities on tested allocators, exact-limit valid input, one-byte overflow without consuming its tail, interrupted sentinel reads and private I/O-error suppression. Existing fragmented-reader/mutation/strict-contract tests remain necessary; total process memory can exceed the input cap because typed records, parsing, allocator transients and analysis also allocate.
+
+## Limits and next evidence
+
+No maximum-memory guarantee or monitoring <100 MiB acceptance claim follows from this experiment. The proposed monitoring resource targets in [validation](VALIDATION.md) are separate from explicit offline replay. Only one simple four-path session shape, two backups per size and about 53.5 MiB per database were measured; this does not establish behavior for 512 MiB databases, 64 inspected copies, many path groups/events, active WAL writers or unfamiliar filesystems. CPU/wall precision, warm caches, process-launch overhead and sampling bound interpretation. Hardware/software variability, observer overhead, cold-cache/randomized comparisons and full resource/24-hour soak acceptance remain open.
+
+Next: expand bounded synthetic path/event and backup-budget coverage, then plan coverage-guided fuzz targets/tooling before any installation. Native multi-adapter/VPN/ACL/cancellation, actual disk-full/power-loss and full restoration remain separate controlled gates. Longer external probing, new tools or disruptive lab work still require their existing approvals.

@@ -4,12 +4,22 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::{
     io::Write,
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 use thiserror::Error;
 
 mod maintenance;
 pub use maintenance::{MaintenanceReport, StorageStatus};
+mod backups;
+mod space;
+mod validation;
+pub use backups::{
+    BackupEntry, BackupInventory, BackupPrunePolicy, BackupPruneReport, BackupValidation,
+    backup_inventory_at,
+};
+pub use space::{SPACE_FLOOR_BYTES, SpaceStatus};
+pub use validation::{CheckReason, CheckStatus, ValidationReport, check_database};
 pub const DATABASE_SCHEMA_VERSION: u32 = 2;
 const BASE_SCHEMA:&str="CREATE TABLE sessions(id TEXT PRIMARY KEY, created_ns INTEGER NOT NULL, state TEXT NOT NULL, header TEXT NOT NULL);
 CREATE TABLE observations(session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, target_id TEXT NOT NULL, segment INTEGER NOT NULL, epoch INTEGER NOT NULL, sequence INTEGER NOT NULL, completed_ns INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(session_id,target_id,segment,sequence));
@@ -26,8 +36,30 @@ pub enum StorageError {
     Io(#[from] std::io::Error),
     #[error("{0}")]
     Invalid(String),
+    #[error("storage validation did not establish readability: {0:?}")]
+    Validation(ValidationReport),
+    #[error(
+        "available volume space {available_bytes} bytes is below the required reserve {required_bytes} bytes; persistence paused"
+    )]
+    LowSpace {
+        available_bytes: u64,
+        required_bytes: u64,
+    },
+    #[error(
+        "available volume space is unavailable ({reason:?}, native error {native_error:?}); guarded operation refused"
+    )]
+    SpaceUnavailable {
+        reason: diagnostic_model::SpaceFailure,
+        native_error: Option<u32>,
+    },
 }
 type Result<T> = std::result::Result<T, StorageError>;
+
+#[cfg(test)]
+mod recovery_tests;
+#[cfg(test)]
+#[path = "../../../tools/test_temp.rs"]
+mod test_temp;
 
 pub enum FileFormat {
     Json,
@@ -58,15 +90,37 @@ fn read_integer(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> 
 pub struct Store {
     connection: Connection,
     path: Option<PathBuf>,
+    space_probe: Option<Arc<dyn diagnostic_model::SpaceProbe>>,
 }
 
 impl Store {
+    /// Unguarded portable embedding API. Product writers use `open_guarded`;
+    /// missing providers remain explicit in status, never fabricated zeroes.
     pub fn open(path: &Path) -> Result<Self> {
         Self::open_with_backup_budget(path, 512)
     }
     /// A deliberately increased configuration budget may make room for a
     /// consistent migration snapshot; policy is saved separately after opening.
     pub fn open_with_backup_budget(path: &Path, max_storage_mib: u32) -> Result<Self> {
+        Self::open_options(path, max_storage_mib, None)
+    }
+    /// Product writers supply the platform probe before any migration backup.
+    pub fn open_guarded(
+        path: &Path,
+        max_storage_mib: u32,
+        probe: Arc<dyn diagnostic_model::SpaceProbe>,
+    ) -> Result<Self> {
+        Self::open_options(path, max_storage_mib, Some(probe))
+    }
+    pub fn with_space_probe(mut self, probe: Arc<dyn diagnostic_model::SpaceProbe>) -> Self {
+        self.space_probe = Some(probe);
+        self
+    }
+    fn open_options(
+        path: &Path,
+        max_storage_mib: u32,
+        space_probe: Option<Arc<dyn diagnostic_model::SpaceProbe>>,
+    ) -> Result<Self> {
         let policy = diagnostic_model::StoragePolicy {
             max_storage_mib,
             ..Default::default()
@@ -81,6 +135,7 @@ impl Store {
         let mut result = Self {
             connection,
             path: Some(path.into()),
+            space_probe,
         };
         result.initialize_with_budget(policy.budget_bytes())?;
         Ok(result)
@@ -90,6 +145,7 @@ impl Store {
         let mut value = Self {
             connection: Connection::open_in_memory()?,
             path: None,
+            space_probe: None,
         };
         value.initialize()?;
         Ok(value)
@@ -138,6 +194,7 @@ impl Store {
         )?)
     }
     pub fn create_session(&self, header: &SessionHeader, utc_ns: u64) -> Result<()> {
+        self.enforce_quota()?;
         header
             .config
             .validate()
@@ -353,10 +410,25 @@ impl Store {
                 row.get::<_, String>(2)?,
             ))
         })? {
-            let (ns, kind, json) = row?;
+            let (ns, mut kind, json) = row?;
             let value: serde_json::Value = serde_json::from_str(&json)?;
             let value = if !include_sensitive && kind == "route" {
                 serde_json::json!({"target_id":value["target_id"],"epoch":value["epoch"],"route_available":!value["route"].is_null()})
+            } else if !include_sensitive && kind == "capability" {
+                serde_json::json!({"route_notifications":value["route_notifications"],"fallback":value["fallback"]})
+            } else if !include_sensitive
+                && !matches!(
+                    kind.as_str(),
+                    "clock_anchor"
+                        | "route_change_notification"
+                        | "anomaly"
+                        | "skipped_range"
+                        | "session_end"
+                        | "storage_policy"
+                )
+            {
+                kind = "redacted_event".into();
+                serde_json::json!({"details_redacted":true})
             } else {
                 value
             };
@@ -468,12 +540,12 @@ impl Store {
     }
     pub fn enforce_quota(&self) -> Result<()> {
         if self.path.is_some()
-            && self.disk_bytes()? + self.backup_bytes()?
+            && self.disk_bytes()?.saturating_add(self.backup_bytes()?)
                 >= self.policy()?.budget_bytes() - maintenance::RESERVE
         {
             return Err(StorageError::Invalid("storage quota reached; collection stopped. Run storage status/maintain or deliberately raise the limit; no live evidence was deleted".into()));
         }
-        Ok(())
+        self.require_space(maintenance::RESERVE, SPACE_FLOOR_BYTES)
     }
     pub fn exists(&self, session: &str) -> Result<bool> {
         Ok(self
@@ -580,6 +652,7 @@ mod tests {
         let mut store = Store {
             connection,
             path: None,
+            space_probe: None,
         };
         assert!(matches!(store.initialize(), Err(StorageError::Invalid(_))));
         let version: u32 = store
@@ -598,6 +671,7 @@ mod tests {
         let mut store = Store {
             connection,
             path: None,
+            space_probe: None,
         };
         assert!(store.initialize().is_err());
         let count: i64 = store
@@ -660,16 +734,11 @@ mod tests {
 
     #[test]
     fn atomic_export_never_overwrites_and_removes_failed_temporary_files() {
-        use std::time::{SystemTime, UNIX_EPOCH};
-        let root = std::env::temp_dir().join(format!(
-            "nd-export-test-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir(&root).unwrap();
+        let root = crate::test_temp::directory(
+            &std::env::temp_dir().canonicalize().unwrap(),
+            "nd-export-test-",
+        )
+        .unwrap();
         let output = root.join("export.json");
         let mut store = Store::memory().unwrap();
         let h = header();

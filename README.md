@@ -43,13 +43,24 @@ $nd = Join-Path $env:LOCALAPPDATA 'NetworkDiagnosticDev\target\release\network-d
 & $nd monitor --target 127.0.0.1 --target ::1 --duration 10
 & $nd history
 & $nd storage status
+& $nd storage check
 ```
 
 `discover` prints sensitive local configuration and sends no probes. Monitoring is opt-in; no default external target is contacted. Add your deliberately selected external `--target` arguments and `--gateway` to include their selected next hop. Maximum four targets, minimum one-second interval, maximum two-second timeout and 24-hour session duration; scoped link-local IPv6 CLI targets are currently rejected explicitly.
 
 Data is stored in `%LOCALAPPDATA%\NetworkDiagnostic\data\sessions.sqlite`. Use `summary SESSION_ID` and `export SESSION_ID --output PATH --format json` (or `csv`). Export defaults to redacted data and refuses to overwrite existing files; JSON `--include-sensitive` is an explicit local-save opt-in. Review exports before sharing. See [development guide](docs/DEVELOPMENT.md), [acceptance evidence](docs/PHASE_1_VALIDATION.md) and [storage](docs/STORAGE.md).
 
-Storage defaults to seven days and 512 MiB. `storage configure --retention-days 7 --max-storage-mib 512` saves policy; `storage maintain --steps 16` performs bounded idle cleanup. Legacy rebuilds require explicit `--compact` and backup/working space. Retained migration backups count toward quota and can contain expired data; see the storage guide for limits.
+`replay --input PATH` validates a bounded JSON export and recomputes statistics offline without creating runtime data or starting probes. It preserves unknown redacted identities and labels source claims separately from replay results. See [recording replay and limits](docs/RECORDING_REPLAY.md).
+
+Route lookups and probes run on bounded independent workers. Stop/error paths drain active work, and unavailable routes or pending-lookup gaps remain explicit. See [route/shutdown behavior and validation limits](docs/ROUTE_SHUTDOWN.md).
+
+Storage defaults to seven days and 512 MiB. `storage configure --retention-days 7 --max-storage-mib 512` saves policy; `storage maintain --steps 16` performs bounded idle cleanup. Windows collection checks caller-available volume space. Legacy rebuilds require explicit `--compact` and backup/working space. `storage backups list` inspects safety copies; `storage backups prune` previews old excess copies and requires `--apply` to remove them. Backups count toward quota and can contain expired data; see the [storage guide](docs/STORAGE.md) for limits.
+
+`storage check` reports bounded read-only SQLite/schema results with distinct unavailable, unsupported, inconsistent, corrupt and inconclusive states. Backup listing works even if the main database is unreadable or absent. See [check scope and limits](docs/STORAGE_CHECKS.md).
+
+The ordinary test suite includes [synthetic process-termination recovery and a bounded recording mutation corpus](docs/RECOVERY_CORPUS.md). These improve regression evidence; hardware power-loss behavior and wider fuzzing remain unverified.
+
+An explicit [synthetic resource experiment](docs/RESOURCE_MEASUREMENTS.md) measures larger database/backup reads and offline replay, including the 64 MiB input boundary. It identified and reduced speculative replay-buffer growth; broad overhead/soak acceptance remains open.
 
 ## Documentation
 

@@ -1,0 +1,46 @@
+# Bounded offline recording replay
+
+Implemented in internal 0.1.2 within Phase 1. `replay --input PATH` loads an existing v1 JSON export, validates it and prints deterministic JSON summaries. This is an in-memory import into offline analysis: it does not add sessions to history, write a recording catalog, start collectors, resolve addresses, execute embedded text or modify the input/runtime database. Persisted library import is deferred.
+
+```powershell
+$nd = Join-Path $env:LOCALAPPDATA 'NetworkDiagnosticDev\target\release\network-diagnostic.exe'
+& $nd replay --input "$env:TEMP\diagnostic-session.json"
+```
+
+## Accepted format and limits
+
+Accept one regular UTF-8 JSON file in the existing export shape: `redacted`, `state`, `header`, `observations`, `events`. Header telemetry schema must equal 1. Redacted headers contain a target count and probe timing; sensitive headers contain the original configuration. These representations cannot be mixed. Missing redacted addresses stay unknown; no placeholder IPs are invented. Known event kinds are clock anchor, route, route notification, capability, provisional anomaly, skipped range, session end, storage policy and the explicit redacted-event marker. Unknown event kinds/schemas/fields and duplicate object fields are rejected. CSV, archives and external references are unsupported.
+
+| Limit | Value |
+| --- | --- |
+| Input bytes | 64 MiB; read at most one extra byte to detect overflow |
+| JSON nesting | 32 levels, checked before deferred event decoding |
+| Observation count | 345,600; file byte limit may bind earlier |
+| Event count / individual raw payload | 65,536 / 64 KiB |
+| Targets / clock-route summary groups | 4 / 4,096 |
+| Header text | Session ID: 96 ASCII token characters; platform/collector version: 128 UTF-8 bytes each |
+| Session configuration | Existing 1–86,400 seconds, 1–60-second interval, 100–2,000 ms timeout |
+| Relative completion/event times | At most seven days to accommodate collection pauses |
+| Finite replay RTT | 0–60,000 ms; an interchange guard, not an accuracy claim |
+
+The byte/record/depth caps bound work and allocations, not a hard peak-memory or wall-clock guarantee. Large valid 24-hour exports can exceed the byte/group/event caps and are explicitly rejected. Whole-file input and typed records occupy memory; calculations reuse contiguous observation slices instead of cloning the whole recording again. Input-buffer growth now uses fixed-size reads and fallible capped geometric reservation; the single overflow byte is read separately, with Interrupted retries and fixed-message allocation/read errors. Allocator overhead and typed/analysis allocations remain separate. OS-blocked I/O is not cancellable through this synchronous command yet. [Initial synthetic size/boundary measurements](RESOURCE_MEASUREMENTS.md) show reduced speculative allocation; broader shapes, fuzzing and resource/soak acceptance remain open.
+
+Strict typed decoding retains duplicate-field detection, including inside event payloads. Events use the existing serde_json `raw_value` feature to defer payload parsing until the known kind and size can be checked; raw text is then decoded into strict typed contracts, never executed or copied into console output. Error messages give bounded fixed reasons or JSON line/column rather than reflecting attacker-supplied field names/values. A depth scan precedes deferred parsing. [Serde strict containers](https://serde.rs/container-attrs.html), [serde_json RawValue](https://docs.rs/serde_json/latest/serde_json/value/struct.RawValue.html), [JSON end validation and recursion limits](https://docs.rs/serde_json/latest/serde_json/struct.Deserializer.html).
+
+## Integrity and interpretation
+
+Validate target membership, unique target/sequence identity, schedule-aligned due times, dispatch/completion order, API submission/outcome consistency, and non-regressing per-target clock/route ordering. Normalize observations by target and scheduled sequence. Skipped ranges must be positive, disjoint, within the schedule/event time and not overlap observations.
+
+When session-end metadata exists, independently reconcile every target's observed plus explicitly skipped slots against the stop horizon, expected count and missing-slot total. Reject contradictory terminal metadata. A completed recorded window can be shorter than the configured duration after user stop; the report distinguishes those facts. Legacy recordings without an end record remain coverage unknown, including those marked completed by older binaries. Validation establishes internal consistency only, not recording authenticity or actual network behavior.
+
+0.1.3 also recognizes `route_lookup_pending` skipped ranges from bounded route workers. A worker panic can leave new recordings without a final coverage record; missing end metadata is therefore reported as `coverage.status: unknown`, replacing the older `unknown_legacy` label. It does not infer that a recording is old merely because coverage is unknown.
+
+Output uses `provenance: replay`; original provenance/state are explicitly reported source claims. Recompute raw and quality-filtered API RTT/timeout/jitter statistics per target/clock segment/route epoch using the same pure statistics implementation as live summaries. Missing RTT stays null, and jitter pairs never bridge missing sequences or changed paths. Recorded anomaly text does not become a verified cause. Root cause remains inconclusive without synchronized system/game evidence. This command does not replay wall-clock timing, send traffic, rerun anomaly episodes or implement a causal rule engine.
+
+The report omits original session IDs, endpoints, route/device details, platform/version strings and free text even for a sensitive input. Default exports now also omit capability-error reasons and replace unknown event kinds/payloads with a generic redacted marker. Older redacted exports containing capability reasons may be rejected; re-export from the local database with the current CLI. Unknown events in sensitive exports remain unsupported until a typed versioned contract is added. Export files themselves can still contain metadata; review before sharing.
+
+## Verification
+
+Synthetic tests cover strict/duplicate schema fields, unsupported versions/kinds, trailing JSON, depth/byte/event/group bounds, reader failures, unsafe timing/outcome/coverage claims, overlapping gaps, source redaction consistency, legacy/partial windows and deterministic golden metrics. Actual synthetic SQLite exports round-trip through both redacted and sensitive paths. CLI tests verify that hostile text is not echoed, input bytes remain unchanged and runtime directories are not created. The explicit Windows loopback lifecycle test also replays its actual exported session. No external target or real diagnostic database is used for this milestone.
+
+Added 2026-12-05: [recording mutation corpus v1](RECOVERY_CORPUS.md) exercises six synthetic seeds with 3,072 bounded mutation attempts, 23 exact invalid-contract cases, 42 fragmented/interrupted reader combinations and six observation-order comparisons. It checks deterministic reports, finite/bounded metrics, count reconciliation and canary privacy. Repeated inputs are possible; this is smoke regression evidence, not coverage-guided fuzzing or a measured large-input performance guarantee. Internal 0.1.4/parser behavior is unchanged; broader fuzzing remains open.

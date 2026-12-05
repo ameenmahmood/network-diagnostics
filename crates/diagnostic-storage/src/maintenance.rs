@@ -11,7 +11,7 @@ use std::{
 };
 #[cfg(test)]
 #[path = "maintenance_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 const DATA_ROWS_PER_STEP: usize = 256;
 const VACUUM_PAGES_PER_STEP: u32 = 64;
@@ -29,6 +29,7 @@ pub struct StorageStatus {
     pub expired_sessions: u64,
     pub purging_sessions: u64,
     pub running_sessions: u64,
+    pub free_space: SpaceStatus,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -55,6 +56,7 @@ impl Store {
         Ok(Self {
             connection,
             path: Some(path.into()),
+            space_probe: None,
         })
     }
 
@@ -105,6 +107,7 @@ impl Store {
         let backups = self.backup_bytes()?;
         let page_size = self.pragma_u64("page_size")?;
         Ok(StorageStatus {
+            free_space: self.space_status(),
             database_schema_version: self.pragma_u64("user_version")? as u32,
             policy,
             database_and_wal_bytes: disk,
@@ -155,12 +158,12 @@ impl Store {
         let Some(path) = &self.path else {
             return Ok(0);
         };
-        let mut total = 0;
+        let mut total = 0u64;
         for suffix in ["", "-wal", "-shm"] {
             let mut name = path.as_os_str().to_os_string();
             name.push(suffix);
             match std::fs::metadata(PathBuf::from(name)) {
-                Ok(metadata) => total += metadata.len(),
+                Ok(metadata) => total = total.saturating_add(metadata.len()),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => return Err(error.into()),
             }
@@ -168,27 +171,10 @@ impl Store {
         Ok(total)
     }
     pub(super) fn backup_bytes(&self) -> Result<u64> {
-        let Some(path) = &self.path else {
-            return Ok(0);
-        };
-        let parent = path.parent().unwrap_or_else(|| Path::new("."));
-        let prefix = format!(
-            "{}.pre-",
-            path.file_name()
-                .ok_or_else(|| StorageError::Invalid("database has no filename".into()))?
-                .to_string_lossy()
-        );
-        let mut total = 0;
-        for item in std::fs::read_dir(parent)? {
-            let item = item?;
-            let name = item.file_name();
-            let name = name.to_string_lossy();
-            if name.starts_with(&prefix) && name.ends_with(".sqlite") && item.file_type()?.is_file()
-            {
-                total += item.metadata()?.len();
-            }
-        }
-        Ok(total)
+        Ok(self
+            .scan_backups()?
+            .iter()
+            .fold(0u64, |sum, item| sum.saturating_add(item.bytes)))
     }
 
     pub(super) fn migration_backup(&self, budget: u64) -> Result<()> {
@@ -204,6 +190,10 @@ impl Store {
             return Ok(None);
         };
         let db_bytes = self.pragma_u64("page_count")? * self.pragma_u64("page_size")?;
+        self.require_space(
+            db_bytes.saturating_add(extra_working_bytes),
+            SPACE_FLOOR_BYTES,
+        )?;
         if self
             .disk_bytes()?
             .saturating_add(self.backup_bytes()?)
@@ -231,6 +221,7 @@ impl Store {
         {
             let backup = Backup::new(&self.connection, &mut target)?;
             loop {
+                self.require_space(RESERVE, SPACE_FLOOR_BYTES)?;
                 if start.elapsed() > Duration::from_secs(5) {
                     return Err(StorageError::Invalid(
                         "safety backup time budget exceeded; original database was preserved"
@@ -248,6 +239,8 @@ impl Store {
                 }
             }
         }
+        // Only the closed standalone destination receives the recognizable marker.
+        target.execute_batch("PRAGMA journal_mode=DELETE; PRAGMA application_id=1313098049;")?;
         target
             .close()
             .map_err(|(_, error)| StorageError::Sql(error))?;
@@ -256,6 +249,7 @@ impl Store {
             .write(true)
             .open(&temporary.0)?
             .sync_all()?;
+        self.require_space(RESERVE, SPACE_FLOOR_BYTES)?;
         std::fs::hard_link(&temporary.0, &destination)?;
         std::fs::remove_file(&temporary.0)?;
         Ok(Some(destination))
@@ -265,6 +259,7 @@ impl Store {
     /// header per step, plus at most 64 reclaimed pages. Purging is resumable.
     pub fn maintenance_step(&mut self, utc_ns: u64) -> Result<MaintenanceReport> {
         self.ensure_idle()?;
+        self.require_space(RESERVE, 0)?;
         let cutoff = sql_integer(self.policy()?.cutoff_ns(utc_ns))?;
         let transaction = self.connection.transaction()?;
         let candidate: Option<String> = transaction.query_row(
@@ -340,6 +335,7 @@ impl Store {
         let original_pages = self.pragma_u64("page_count")?;
         let working = original_pages * self.pragma_u64("page_size")? * 2 + RESERVE;
         self.snapshot_backup("compact", working, self.policy()?.budget_bytes())?;
+        self.require_space(working, SPACE_FLOOR_BYTES)?;
         self.connection.pragma_update(None, "auto_vacuum", 2)?;
         let start = Instant::now();
         self.connection

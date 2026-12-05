@@ -1,6 +1,6 @@
 # Development roadmap
 
-Updated 2026-12-03. Phase 0 was delivered and architecture/Phase 1 approved. The initial Windows CLI and configurable bounded retention/reclamation are implemented; full Phase 1 acceptance remains open, including backup lifecycle/free-space forecasting and broader recovery validation. Phase 2+ has not begun. The broad MVP is split into independently useful internal releases and is not a promise to implement every metric on all hardware.
+Updated 2026-12-05. Phase 0 was delivered and architecture/Phase 1 approved. The Windows CLI, bounded storage/replay, route-worker/cooperative shutdown hardening, Windows free-volume guard and explicit bounded backup pruning are implemented. Synthetic transaction-boundary termination tests and a deterministic recording mutation smoke corpus extend the evidence. Internal 0.1.5 adds bounded read-only database checks and typed backup outcomes; these do not prove restoration or full application-data validity. Full Phase 1 acceptance remains open, including real adapter/VPN/native cancellation, disk-full/power-loss recovery, persistent import, broad fuzzing and soak validation. Phase 2+ has not begun. The broad MVP is split into independently useful internal releases and is not a promise to implement every metric on all hardware.
 
 ## Phases, dependencies and gates
 
@@ -29,5 +29,7 @@ Conditional: GPU/vendor sensors, precise driver-reset/DPC interpretation, frame 
 Deferred: full Linux, SteamOS validation, AI/cloud/accounts/payments, community data, aggressive tracing, custom drivers, invasive overlays and automatic repair. macOS/mobile are excluded.
 
 ## Current handoff
+
+Initial [bounded synthetic resource measurements](docs/RESOURCE_MEASUREMENTS.md) now cover larger main/backup reads and replay byte boundaries, with a measured input-allocation correction. Wider shapes, maximal budgets, live observer effects and soak acceptance remain open within Phase 1.
 
 Review the [feasibility report](docs/FEASIBILITY_REPORT.md), [architecture](ARCHITECTURE.md), [ADRs](docs/adr/README.md) and [Phase 1 plan](docs/PHASE_1_PLAN.md). The owner accepted the design; the isolated Rust toolchain and first CLI are implemented. Continue the open Phase 1 gates in docs/PHASE_1_VALIDATION.md before starting a later phase. Actual branch/check/commit/push state belongs in [PROJECT_STATUS.md](PROJECT_STATUS.md).
