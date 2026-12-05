@@ -60,6 +60,8 @@ Storage defaults to seven days and 512 MiB. `storage configure --retention-days 
 
 The ordinary test suite includes [synthetic process-termination recovery and a bounded recording mutation corpus](docs/RECOVERY_CORPUS.md). These improve regression evidence; hardware power-loss behavior and wider fuzzing remain unverified.
 
+An explicit [synthetic resource experiment](docs/RESOURCE_MEASUREMENTS.md) measures larger database/backup reads and offline replay, including the 64 MiB input boundary. It identified and reduced speculative replay-buffer growth; broad overhead/soak acceptance remains open.
+
 ## Documentation
 
 - [Current handoff and blockers](PROJECT_STATUS.md)

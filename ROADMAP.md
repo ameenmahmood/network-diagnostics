@@ -30,4 +30,6 @@ Deferred: full Linux, SteamOS validation, AI/cloud/accounts/payments, community 
 
 ## Current handoff
 
+Initial [bounded synthetic resource measurements](docs/RESOURCE_MEASUREMENTS.md) now cover larger main/backup reads and replay byte boundaries, with a measured input-allocation correction. Wider shapes, maximal budgets, live observer effects and soak acceptance remain open within Phase 1.
+
 Review the [feasibility report](docs/FEASIBILITY_REPORT.md), [architecture](ARCHITECTURE.md), [ADRs](docs/adr/README.md) and [Phase 1 plan](docs/PHASE_1_PLAN.md). The owner accepted the design; the isolated Rust toolchain and first CLI are implemented. Continue the open Phase 1 gates in docs/PHASE_1_VALIDATION.md before starting a later phase. Actual branch/check/commit/push state belongs in [PROJECT_STATUS.md](PROJECT_STATUS.md).

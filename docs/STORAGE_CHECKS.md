@@ -37,4 +37,6 @@ Pruning still requires explicit policy/apply and the application writer lock. It
 
 ## Evidence
 
+The [bounded synthetic resource series](RESOURCE_MEASUREMENTS.md) additionally measures read checks and two-copy inventories up to 131,072 observations/56,090,624-byte standalone databases. These all passed on the tested Windows development machine; wider sizes, active-WAL effects and maximum-copy/budget behavior remain open.
+
 Ten added Windows unit tests cover missing/unsupported inputs, unchanged main bytes and v1 schema, SQLite corruption versus foreign-key/policy inconsistency, budget/size limits, progress-hook cleanup, numeric error classification/privacy, reader contention/recovery, missing/damaged-main inventories and unsupported signed markers/incomplete copies. Denial/error codes are injected synthetic cases, not an OS ACL/elevation matrix. Portable CI additionally checks symlink rejection. The actual CLI test verifies JSON/exit status, no missing-runtime creation, read checks while the writer lock is held, privacy and surviving backup inspection after main-file damage/removal. All fixtures are temporary and synthetic; no real user database or backup is changed.

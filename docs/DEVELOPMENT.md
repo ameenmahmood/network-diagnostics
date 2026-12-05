@@ -82,6 +82,8 @@ Internal 0.1.5 adds [structured read-only checks](STORAGE_CHECKS.md). `storage c
 
 ## Measurement limitations and remaining work
 
+The explicit [synthetic resource harness](RESOURCE_MEASUREMENTS.md) uses the existing release CLI plus a capped Store/export fixture example and Windows query-only child counters. Generated data/reports stay outside OneDrive/Git. Its small contract tests run in CI; the full size series is opt-in and does not establish monitoring/game/soak overhead.
+
 RTT is Windows API RTT with millisecond resolution, not input/game latency. Headline timeout rate uses reply+timeout only and is not asserted game or physical packet loss. Summaries group by target/clock segment/route epoch; jitter pairs never cross gaps. Due time, actual echo-API invocation time, completion and native RTT are distinct in the current implementation. Earlier validation snapshots timestamped worker entry just before native preparation; the run record identifies its exact binary and this refinement.
 
 Wire transmission and late network reply arrival remain unobserved. Native source binding does not prove VPN/compartment path selection; scoped link-local IPv6 CLI inputs are explicitly rejected until scope-aware input is implemented. Clock gaps are identified as possible resume/scheduling gaps rather than falsely confirmed sleep events. Event loss, suspend behavior, cancellation races and route/VPN behavior need broader controlled validation.

@@ -28,6 +28,8 @@ const MAX_ELAPSED_NS: u64 = 7 * 86_400 * 1_000_000_000;
 pub enum RecordingError {
     #[error("recording read failed")]
     Read,
+    #[error("recording input allocation failed")]
+    InputAllocation,
     #[error("recording exceeds the 64 MiB input limit")]
     TooLarge,
     // Do not reflect a Serde diagnostic containing an attacker's field/value.
@@ -100,14 +102,7 @@ impl Recording {
         Self::read_bounded(reader, MAX_RECORDING_BYTES)
     }
     fn read_bounded(reader: impl Read, limit: usize) -> Result<Self> {
-        let mut bytes = Vec::new();
-        reader
-            .take(limit as u64 + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| RecordingError::Read)?;
-        if bytes.len() > limit {
-            return Err(RecordingError::TooLarge);
-        }
+        let bytes = read_input(reader, limit)?;
         preflight(&bytes)?;
         let wire: WireRecording =
             serde_json::from_slice(&bytes).map_err(|error| RecordingError::Json {
@@ -405,6 +400,45 @@ impl Recording {
             )?;
         }
         Ok(())
+    }
+}
+
+// Bound requested input-buffer growth as well as bytes consumed. read_to_end
+// may speculatively grow a full Vec to discover EOF, even behind Read::take.
+// Allocator overhead, typed records and analysis allocations remain separate.
+fn read_input(mut reader: impl Read, limit: usize) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let mut chunk = [0u8; 32 * 1024];
+    while bytes.len() < limit {
+        let wanted = chunk.len().min(limit - bytes.len());
+        let count = match reader.read(&mut chunk[..wanted]) {
+            Ok(0) => return Ok(bytes),
+            Ok(count) => count,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return Err(RecordingError::Read),
+        };
+        let required = bytes.len() + count;
+        if required > bytes.capacity() {
+            let capacity = required
+                .checked_next_power_of_two()
+                .unwrap_or(limit)
+                .min(limit);
+            bytes
+                .try_reserve_exact(capacity - bytes.len())
+                .map_err(|_| RecordingError::InputAllocation)?;
+        }
+        bytes.extend_from_slice(&chunk[..count]);
+    }
+    // Keep the overflow sentinel outside the full Vec; consume at most one
+    // extra byte, retaining Interrupted retry and fixed-message I/O failures.
+    let mut sentinel = [0u8; 1];
+    loop {
+        match reader.read(&mut sentinel) {
+            Ok(0) => return Ok(bytes),
+            Ok(_) => return Err(RecordingError::TooLarge),
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return Err(RecordingError::Read),
+        }
     }
 }
 fn target(value: &str, count: usize) -> bool {

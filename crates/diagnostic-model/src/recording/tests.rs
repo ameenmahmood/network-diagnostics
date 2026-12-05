@@ -178,6 +178,74 @@ fn byte_record_depth_and_event_limits_fail_closed() {
 }
 
 #[test]
+fn exact_byte_boundary_retries_sentinel_interruptions_without_consuming_the_tail() {
+    // Exercise power-of-two and non-power-of-two full buffers independently of
+    // JSON. This catches speculative EOF growth on the tested allocators.
+    for limit in [0, 1, 32 * 1024, 32 * 1024 + 7, 128 * 1024] {
+        let source = vec![b' '; limit];
+        let bytes = read_input(source.as_slice(), limit).unwrap();
+        assert_eq!(bytes, source);
+        assert!(bytes.capacity() <= limit);
+    }
+    struct BoundaryReader {
+        source: std::io::Cursor<Vec<u8>>,
+        boundary: u64,
+        interrupted: bool,
+        fail: bool,
+    }
+    impl Read for BoundaryReader {
+        fn read(&mut self, output: &mut [u8]) -> std::io::Result<usize> {
+            if self.source.position() == self.boundary {
+                if !self.interrupted {
+                    self.interrupted = true;
+                    return Err(std::io::ErrorKind::Interrupted.into());
+                }
+                if self.fail {
+                    return Err(std::io::Error::other("SENTINEL_PRIVATE_CANARY"));
+                }
+            }
+            self.source.read(output)
+        }
+    }
+    let bytes = serde_json::to_vec(&fixture()).unwrap();
+    let limit = bytes.len();
+    for extra in [false, true] {
+        let mut data = bytes.clone();
+        if extra {
+            data.extend_from_slice(b" SECRET_TAIL");
+        }
+        let mut reader = BoundaryReader {
+            source: std::io::Cursor::new(data),
+            boundary: limit as u64,
+            interrupted: false,
+            fail: false,
+        };
+        let result = Recording::read_bounded(&mut reader, limit);
+        assert!(reader.interrupted);
+        if extra {
+            assert!(matches!(result, Err(RecordingError::TooLarge)));
+            assert_eq!(reader.source.position(), limit as u64 + 1);
+        } else {
+            assert!(result.is_ok());
+            assert_eq!(reader.source.position(), limit as u64);
+        }
+    }
+    let reader = BoundaryReader {
+        source: std::io::Cursor::new(bytes),
+        boundary: limit as u64,
+        interrupted: false,
+        fail: true,
+    };
+    assert_eq!(
+        Recording::read_bounded(reader, limit)
+            .err()
+            .unwrap()
+            .to_string(),
+        "recording read failed"
+    );
+}
+
+#[test]
 fn group_limit_bounds_replay_output_and_unsent_outcomes_remain_explicit() {
     let mut value = fixture();
     value["events"] = json!([]);
