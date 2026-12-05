@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — 2026-12-05
+
+- Add portable synthetic child-process termination tests at committed WAL, unfinished observation batch, retention and migration boundaries. Verify rollback, idempotent recovery, resumable purging, consistent safety copies, integrity and foreign keys. Five closed-file damage/version cases retain all recovery artifacts.
+- Add deterministic recording mutation corpus v1: six seeds, 3,072 generated mutation attempts, 23 exact invalid-contract cases, fragmented/interrupted readers and observation-order invariance. Check replay determinism, metrics/counts and canary privacy. This is a bounded smoke corpus; coverage-guided fuzzing, power-loss and broad recovery gates remain open.
+- No shipping behavior, schema, package version or dependency changes; internal version remains 0.1.4. Current advisory audit passes on 2026-12-05.
+- Fix timestamp-only temporary-directory collisions exposed by hosted Windows replay tests. Reuse a test-only allocator with a process counter, exclusive creation and bounded collision retries across storage/CLI fixtures. Add a deterministic identical-clock/concurrency/existing-path/exhaustion regression; preserve pre-existing artifacts.
+
 ## Unreleased — 2026-12-04
 
 - Internal 0.1.4: Windows caller-available volume-space guard behind a portable provider, explicit unavailable/low-space errors and status, backup/rebuild forecasts and a smaller emergency-maintenance reserve. Database/export schemas remain unchanged.

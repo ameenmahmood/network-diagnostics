@@ -50,6 +50,12 @@ pub enum StorageError {
 }
 type Result<T> = std::result::Result<T, StorageError>;
 
+#[cfg(test)]
+mod recovery_tests;
+#[cfg(test)]
+#[path = "../../../tools/test_temp.rs"]
+mod test_temp;
+
 pub enum FileFormat {
     Json,
     Csv,
@@ -723,16 +729,11 @@ mod tests {
 
     #[test]
     fn atomic_export_never_overwrites_and_removes_failed_temporary_files() {
-        use std::time::{SystemTime, UNIX_EPOCH};
-        let root = std::env::temp_dir().join(format!(
-            "nd-export-test-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir(&root).unwrap();
+        let root = crate::test_temp::directory(
+            &std::env::temp_dir().canonicalize().unwrap(),
+            "nd-export-test-",
+        )
+        .unwrap();
         let output = root.join("export.json");
         let mut store = Store::memory().unwrap();
         let h = header();

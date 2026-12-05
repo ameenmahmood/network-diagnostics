@@ -1,9 +1,7 @@
 //! Offline command contract using an isolated synthetic runtime, with no probes.
-use std::{
-    path::Path,
-    process::Command,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{path::Path, process::Command};
+#[path = "../../../tools/test_temp.rs"]
+mod test_temp;
 
 fn run(root: &Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_network-diagnostic"))
@@ -17,15 +15,7 @@ fn run(root: &Path, args: &[&str]) -> std::process::Output {
 #[test]
 fn storage_commands_persist_validate_and_respect_writer_lock() {
     let temp = std::env::temp_dir().canonicalize().unwrap();
-    let root = temp.join(format!(
-        "nd-cli-storage-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir(&root).unwrap();
+    let root = test_temp::directory(&temp, "nd-cli-storage-").unwrap();
     let initial = run(&root, &["storage", "status"]);
     assert!(initial.status.success());
     assert_eq!(

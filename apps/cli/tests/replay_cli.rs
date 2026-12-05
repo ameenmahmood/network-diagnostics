@@ -5,26 +5,18 @@ use diagnostic_model::{
 };
 use diagnostic_storage::Store;
 use serde_json::{Value, json};
-use std::{
-    path::PathBuf,
-    process::Command,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{path::PathBuf, process::Command};
+#[path = "../../../tools/test_temp.rs"]
+mod test_temp;
 
 struct Fixture {
     root: PathBuf,
 }
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().canonicalize().unwrap().join(format!(
-            "nd-replay-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir(&root).unwrap();
+        let root =
+            test_temp::directory(&std::env::temp_dir().canonicalize().unwrap(), "nd-replay-")
+                .unwrap();
         Self { root }
     }
     fn run(&self, file: &std::path::Path) -> std::process::Output {
@@ -97,6 +89,58 @@ impl Fixture {
         store.finish(&header.session_id, "completed").unwrap();
         store
     }
+}
+
+#[test]
+fn fixture_allocation_handles_identical_clocks_parallel_calls_and_existing_paths() {
+    use std::sync::atomic::AtomicU64;
+    let fixture = Fixture::new();
+    let serial = AtomicU64::new(0);
+    let existing = fixture
+        .root
+        .join(format!("nd-collision-{}-1-0", std::process::id()));
+    std::fs::create_dir(&existing).unwrap();
+    std::fs::write(existing.join("sentinel"), b"preserve").unwrap();
+    let first = test_temp::directory_at(&fixture.root, "nd-collision-", 1, &serial).unwrap();
+    let paths = std::thread::scope(|scope| {
+        let jobs = (0..8)
+            .map(|_| {
+                scope.spawn(|| {
+                    test_temp::directory_at(&fixture.root, "nd-collision-", 1, &serial).unwrap()
+                })
+            })
+            .collect::<Vec<_>>();
+        jobs.into_iter()
+            .map(|job| job.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+    let mut unique = paths.into_iter().collect::<std::collections::BTreeSet<_>>();
+    assert!(unique.insert(first));
+    assert_eq!(unique.len(), 9);
+    assert!(!unique.contains(&existing));
+    assert_eq!(
+        std::fs::read(existing.join("sentinel")).unwrap(),
+        b"preserve"
+    );
+    let occupied = fixture.root.join("occupied");
+    std::fs::create_dir(&occupied).unwrap();
+    for index in 0..32 {
+        std::fs::create_dir(occupied.join(format!("nd-full-{}-1-{index}", std::process::id())))
+            .unwrap();
+    }
+    assert_eq!(
+        test_temp::directory_at(&occupied, "nd-full-", 1, &AtomicU64::new(0))
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(std::fs::read_dir(&occupied).unwrap().count(), 32);
+    assert_eq!(
+        test_temp::directory_at(&fixture.root, "../escape", 1, &serial)
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::InvalidInput
+    );
 }
 impl Drop for Fixture {
     fn drop(&mut self) {

@@ -5,8 +5,10 @@
 use std::{
     path::Path,
     process::{Command, Stdio},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::Duration,
 };
+#[path = "../../../tools/test_temp.rs"]
+mod test_temp;
 
 fn run(root: &Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_network-diagnostic"))
@@ -20,15 +22,7 @@ fn run(root: &Path, args: &[&str]) -> std::process::Output {
 #[ignore = "explicit isolated native CLI lifecycle test; loopback traffic only"]
 fn native_loopback_cli_shutdown_export_and_crash_recovery() {
     let temp = std::env::temp_dir().canonicalize().unwrap();
-    let root = temp.join(format!(
-        "nd-cli-smoke-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir(&root).unwrap();
+    let root = test_temp::directory(&temp, "nd-cli-smoke-").unwrap();
     let first = run(
         &root,
         &["monitor", "--target", "127.0.0.1", "--duration", "1"],

@@ -25,6 +25,8 @@ python -B tools/check_docs.py
 
 PowerShell may consume a standalone `--` passed to a script. Use the explicit `-CargoArgs` array when Cargo needs that separator. Native loopback tests are ignored in the ordinary suite and must be invoked explicitly; they send only local-host probes. CI runs them separately on Windows. Linux CI tests portable code but does not implement or validate live Linux monitoring.
 
+The ordinary suite now includes synthetic storage recovery children and recording mutation corpus v1 on both platforms. Parent tests invoke the internal ignored child fixture themselves, terminate only their own child and use dedicated temporary databases. Do not invoke the ignored fixture directly. The standard native-loopback filter excludes it. See [boundaries, reproducibility and limits](RECOVERY_CORPUS.md). This adds tests to internal 0.1.4 without changing shipping behavior or dependencies.
+
 ## Run
 
 ```powershell
