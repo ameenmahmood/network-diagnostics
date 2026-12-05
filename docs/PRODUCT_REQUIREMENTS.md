@@ -43,6 +43,8 @@ Infrastructure target $0–25/month; no purchases, domains, paid subscriptions, 
 
 Normal Git setup, commits, safe fetch/pull, branches, pushes, documentation and CI are authorized. No repeated approval for ordinary implementation after scope approval. Destructive Git operations, visibility changes, scope/security/privacy/expense changes, system installations/elevation, disruptive diagnostics and releases require approval.
 
+On 2026-12-05 the owner additionally authorized autonomous pushes and merges into main when ready, with careful review, all applicable tests/checks passing and post-merge verification. This supersedes the earlier per-merge permission gate for approved-scope work. Repository protections and the other approval boundaries remain in force; failed checks or unexplained changes block merging.
+
 ## Current review gate
 
 The initial feasibility/architecture foundation was delivered and approved. Proceed through Phase 1 incrementally, recording actual results and unmet acceptance gates. The [report](FEASIBILITY_REPORT.md) is the researched design baseline; [roadmap](../ROADMAP.md) and [project status](../PROJECT_STATUS.md) describe current execution.
