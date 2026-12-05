@@ -55,6 +55,8 @@ Route lookups and probes run on bounded independent workers. Stop/error paths dr
 
 Storage defaults to seven days and 512 MiB. `storage configure --retention-days 7 --max-storage-mib 512` saves policy; `storage maintain --steps 16` performs bounded idle cleanup. Windows collection checks caller-available volume space. Legacy rebuilds require explicit `--compact` and backup/working space. `storage backups list` inspects safety copies; `storage backups prune` previews old excess copies and requires `--apply` to remove them. Backups count toward quota and can contain expired data; see the [storage guide](docs/STORAGE.md) for limits.
 
+The ordinary test suite includes [synthetic process-termination recovery and a bounded recording mutation corpus](docs/RECOVERY_CORPUS.md). These improve regression evidence; hardware power-loss behavior and wider fuzzing remain unverified.
+
 ## Documentation
 
 - [Current handoff and blockers](PROJECT_STATUS.md)

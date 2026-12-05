@@ -38,6 +38,8 @@ Directory accounting refuses more than 1,024 entries or 256 matching regular art
 
 Synthetic tests cover preview/apply, explicit legacy inclusion, protected newest/only healthy copies, corrupt-current refusal, sidecars/unknown/temp accounting, age/deletion/directory/validation bounds, changed candidates, reserved URI characters and no snapshot writes. Portable CI also checks symlink exclusion. Actual CLI tests use isolated synthetic copies and verify writer-lock refusal; no real user backup was pruned.
 
+The [recovery corpus v1](RECOVERY_CORPUS.md), added 2026-12-05, terminates dedicated synthetic children at four known Store transaction boundaries. Committed WAL rows survive, unfinished batch/retention/migration transactions roll back, prior purging resumes and the completed migration backup remains readable. Five malformed/versioned main-file cases refuse prune deletion and preserve exact main/backup bytes. These checks do not establish power-loss durability or general corruption repair.
+
 ## Paths and synchronization
 
 Windows runtime default: `%LOCALAPPDATA%\NetworkDiagnostic\` with separate data/log/temp/export subdirectories. Resolve the OS location rather than assuming a username or drive. Future Linux: XDG state/data/cache directories. These paths are outside the source repository; reject or warn on a detected OneDrive/network-synchronized live DB path. Do not create these locations until implementation requires them and filesystem permissions permit it.

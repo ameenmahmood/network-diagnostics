@@ -50,6 +50,9 @@ pub enum StorageError {
 }
 type Result<T> = std::result::Result<T, StorageError>;
 
+#[cfg(test)]
+mod recovery_tests;
+
 pub enum FileFormat {
     Json,
     Csv,
