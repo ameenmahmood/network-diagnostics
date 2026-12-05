@@ -6,7 +6,7 @@ Architecture/Phase 1 approved 2026-12-02. This is an internal Windows network-me
 
 Rust 1.100.1 workspace: portable typed model, bounded scheduler/rate budget, clock segmentation, RTT/timeout/jitter statistics and baseline-relative spike flags; Windows adapter/address/gateway discovery, destination-specific routing on bounded workers, route-change notifications, event-based IPv4 and synchronous IPv6 ICMP on independent bounded workers; single-writer SQLite batches, transactional initialization, interrupted-session recovery, bounded session duration/storage and default redacted JSON/CSV export.
 
-CLI commands: `discover`, `monitor`, `history`, `summary`, `export`, `replay`, `storage status`, `storage configure`, `storage maintain`, `storage backups list/prune`. No collection begins until `monitor` is explicitly invoked. No hostname resolution, payload capture, game integration, admin service, cloud, AI, OS changes or automated repairs. The summary explicitly reports root cause inconclusive because synchronized system/game evidence is not implemented.
+CLI commands: `discover`, `monitor`, `history`, `summary`, `export`, `replay`, `storage status`, `storage check`, `storage configure`, `storage maintain`, `storage backups list/prune`. No collection begins until `monitor` is explicitly invoked. No hostname resolution, payload capture, game integration, admin service, cloud, AI, OS changes or automated repairs. The summary explicitly reports root cause inconclusive because synchronized system/game evidence is not implemented.
 
 ## Isolated Windows toolchain
 
@@ -58,6 +58,7 @@ Defaults: seven-day retention and 512 MiB storage budget. Configure 1–365 days
 
 ```powershell
 & $nd storage status
+& $nd storage check
 & $nd storage configure --retention-days 7 --max-storage-mib 512
 & $nd storage maintain --steps 16
 # Optional idle rebuild for legacy databases lacking incremental reclamation:
@@ -76,6 +77,8 @@ Backup pruning is always explicit and idle, preserves recent healthy copies, and
 JSON export uses a consistent SQLite read snapshot and defaults to omitting raw target addresses, route/device/interface details and free-text observation reasons; it preserves session-local target IDs, path epochs, timing/quality, outcomes and native error codes. CSV exports generated IDs and typed values only, with empty missing values; it does not export arbitrary text cells. `--include-sensitive` applies only to JSON and explicitly includes local endpoint/route identities. Exports are fully written and synced to a temporary sibling before an atomic no-overwrite hard link publishes the destination. Failed writes remove the temporary file and never expose a partial destination. Filesystems without hard-link support explicitly reject this operation; automatic fallback is not implemented.
 
 `replay --input PATH` validates a bounded v1 JSON export and prints deterministic per-path raw/filtered statistics with replay provenance and independently checked end coverage. Legacy coverage stays unknown. This in-memory import does not add records to live history, modify input/runtime data or send probes. Redacted targets remain unknown. The report omits sensitive metadata/free text; parser errors do not echo imported values. Limits include 64 MiB, 345,600 observations, 65,536 events, 64 KiB/event, 32 nesting levels and 4,096 path groups. See the [recording format, limits and compatibility](RECORDING_REPLAY.md). Persistent library import, archives/checksummed manifests and anomaly/rule replay remain deferred. Default JSON export additionally removes capability reasons and substitutes generic markers for unknown event payloads.
+
+Internal 0.1.5 adds [structured read-only checks](STORAGE_CHECKS.md). `storage check` prints JSON and exits nonzero unless basic readability is established; it does not create a missing runtime, recover or migrate. Backup entries expose typed inspection reasons, and listing is independent of main-file health. Pruning refuses any unsuccessful main preflight. Five-second/callback and 512 MiB inspection limits can leave valid larger data inconclusive; ordinary read-only WAL coordination can create auxiliary files.
 
 ## Measurement limitations and remaining work
 

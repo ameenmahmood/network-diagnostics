@@ -2,9 +2,10 @@
 
 ## Unreleased — 2026-12-05
 
+- Internal 0.1.5: add bounded read-only `storage check` with typed corruption, unsupported/inconsistent data, unavailable-read and budget/limit results, numeric error codes and fixed privacy-safe reasons. Backup listing works with a missing/damaged main file and exposes the same structured inspection results. Pruning requires a successful shared main/schema/policy/foreign-key preflight; incomplete/unavailable/inconclusive copies remain protected. No automatic repair, schema migration or new dependency/feature.
 - Add portable synthetic child-process termination tests at committed WAL, unfinished observation batch, retention and migration boundaries. Verify rollback, idempotent recovery, resumable purging, consistent safety copies, integrity and foreign keys. Five closed-file damage/version cases retain all recovery artifacts.
 - Add deterministic recording mutation corpus v1: six seeds, 3,072 generated mutation attempts, 23 exact invalid-contract cases, fragmented/interrupted readers and observation-order invariance. Check replay determinism, metrics/counts and canary privacy. This is a bounded smoke corpus; coverage-guided fuzzing, power-loss and broad recovery gates remain open.
-- No shipping behavior, schema, package version or dependency changes; internal version remains 0.1.4. Current advisory audit passes on 2026-12-05.
+- The earlier recovery/mutation corpus changed no shipping behavior, schema, package version or dependencies (internal 0.1.4). Current advisory audit passes on 2026-12-05.
 - Fix timestamp-only temporary-directory collisions exposed by hosted Windows replay tests. Reuse a test-only allocator with a process counter, exclusive creation and bounded collision retries across storage/CLI fixtures. Add a deterministic identical-clock/concurrency/existing-path/exhaustion regression; preserve pre-existing artifacts.
 
 ## Unreleased — 2026-12-04
