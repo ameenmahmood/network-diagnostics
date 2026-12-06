@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 2026-12-06
+
+- Add streaming dense recording shape v1 at 4,096 groups/65,536 events, portable exact-limit/metric/privacy/order and one-over-limit tests, and opt-in resource experiment v2 with 38 checked child results. Keep raw generated data/process samples outside Git/OneDrive.
+- Add deterministic shared backup-callback budget regressions for passed/interrupted/deferred copies and explicit incomplete/unknown artifact reasons/accounting. Extract a private budget-parameter helper; test-only controls compile out of product builds. Default production budgets, formats, schemas, dependencies and internal 0.1.5 remain unchanged.
+
 ## Unreleased — 2026-12-05
 
 - Integrate tested Phase 1 PRs #3–#8 into main together with original commit history preserved. Verify the source/proposed/actual merge trees match, run the full applicable local checks and follow main's automatic post-merge validation. This remains an internal prototype with open Phase 1 acceptance gates, not a software release.

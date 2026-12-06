@@ -107,6 +107,19 @@ impl Budget {
     pub(super) fn exhausted(&self) -> bool {
         self.cancelled.load(Ordering::Relaxed) || Instant::now() >= self.deadline
     }
+    #[cfg(test)]
+    pub(super) fn test_callbacks(max_callbacks: u64) -> Self {
+        Self {
+            deadline: Instant::now() + Duration::from_secs(60),
+            interval: 1,
+            max_callbacks,
+            ..Self::new()
+        }
+    }
+    #[cfg(test)]
+    pub(super) fn used_callbacks(&self) -> u64 {
+        self.callbacks.load(Ordering::Relaxed)
+    }
 }
 /// Read-only inspection of the configured live database, including its WAL.
 /// No creation/migration/recovery, repair or authenticity/application-data proof.

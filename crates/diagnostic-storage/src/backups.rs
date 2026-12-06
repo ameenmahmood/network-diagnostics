@@ -280,7 +280,12 @@ pub fn backup_inventory_at(path: &Path) -> Result<BackupInventory> {
     Ok(inspect_artifacts(scan_backups_at(Some(path))?)?.1)
 }
 fn inspect_artifacts(artifacts: Vec<Artifact>) -> Result<(Vec<Artifact>, BackupInventory)> {
-    let budget = Budget::new();
+    inspect_artifacts_with_budget(artifacts, &Budget::new())
+}
+fn inspect_artifacts_with_budget(
+    artifacts: Vec<Artifact>,
+    budget: &Budget,
+) -> Result<(Vec<Artifact>, BackupInventory)> {
     let mut count = 0;
     let entries = artifacts
         .iter()
@@ -297,7 +302,7 @@ fn inspect_artifacts(artifacts: Vec<Artifact>) -> Result<(Vec<Artifact>, BackupI
                 ValidationReport::inconclusive(CheckReason::BudgetExhausted)
             } else {
                 count += 1;
-                validation::check_path(&item.path, true, &budget)
+                validation::check_path(&item.path, true, budget)
             };
             let validation = match inspection.status {
                 CheckStatus::Passed => match inspection.backup_kind {
