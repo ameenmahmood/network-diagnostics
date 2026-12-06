@@ -5,12 +5,17 @@ use diagnostic_model::{
 };
 use diagnostic_storage::{FileFormat, Store};
 use std::{error::Error, path::PathBuf};
+#[path = "../../../tools/recording_shape.rs"]
+mod recording_shape;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    if args.len() != 2 {
-        return Err("expected a NEW absolute fixture directory and row count".into());
+    if !(args.len() == 2 || (args.len() == 3 && args[2] == "dense")) {
+        return Err(
+            "expected a NEW absolute fixture directory, row count and optional dense mode".into(),
+        );
     }
+    let dense = args.len() == 3;
     let root = PathBuf::from(&args[0]);
     let rows: u64 = args[1].to_str().ok_or("non-UTF8 row count")?.parse()?;
     if !root.is_absolute()
@@ -22,12 +27,31 @@ fn main() -> Result<(), Box<dyn Error>> {
         })
         || !(4..=131_072).contains(&rows)
         || !rows.is_multiple_of(4)
+        || (dense && rows != recording_shape::ROWS as u64)
     {
         return Err("fixture requires an external absolute directory and 4..131072 rows in multiples of four".into());
     }
     // Exclusive directory creation protects all existing artifacts. The runner
     // owns the parent; no cleanup recursively traverses user-selected paths.
     std::fs::create_dir(&root)?;
+    if dense {
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(root.join("recording.json"))?;
+        let mut out = std::io::BufWriter::new(file);
+        recording_shape::write_dense(&mut out)?;
+        use std::io::Write;
+        out.flush()?;
+        out.get_ref().sync_all()?;
+        println!(
+            "{}",
+            serde_json::json!({"fixture_version":1,"provenance":"synthetic",
+            "shape":recording_shape::NAME,"rows":recording_shape::ROWS,
+            "groups":recording_shape::GROUPS,"events":recording_shape::EVENTS})
+        );
+        return Ok(());
+    }
     let data = root.join("NetworkDiagnostic/data");
     std::fs::create_dir_all(&data)?;
     let database = data.join("sessions.sqlite");

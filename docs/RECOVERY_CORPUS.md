@@ -1,5 +1,7 @@
 # Synthetic recovery and recording corpus v1
 
+Added 2026-12-06: a separate [dense path/event shape v1](RESOURCE_MEASUREMENTS.md#v2-maximum-groupevent-shape) exercises 4,096 groups, 65,536 events, filtering/jitter gaps, order invariance and one-over-limit failures. It does not alter the six seeds/3,072 mutation attempts in the original mutation smoke corpus below. Internal version remains 0.1.5; no dependency or accepted-format change.
+
 Added 2026-12-05 within Phase 1. This milestone adds regression evidence to internal 0.1.4 without changing the shipping parser/storage behavior, schemas or dependencies. All fixtures are generated synthetic data. Runtime databases and temporary files stay in dedicated OS-temporary directories outside the source workspace; none are committed.
 
 ## Storage termination boundaries

@@ -168,7 +168,8 @@ def read_result(root, result):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def validate_result(root, result, kind, rows):
+def validate_result(root, result, kind, rows, expected_groups=4, expected_events=1,
+                    expected_replies=None):
     if result["timed_out"] or result["output_limited"]:
         raise ValueError("owned child exceeded experiment budget")
     if kind == "oversize":
@@ -185,13 +186,23 @@ def validate_result(root, result, kind, rows):
     if kind == "fixture":
         valid = result["exit_code"] == 0 and value == {
             "fixture_version": 1, "provenance": "synthetic", "rows": rows}
+    elif kind == "dense_fixture":
+        valid = result["exit_code"] == 0 and value == {
+            "fixture_version": 1, "provenance": "synthetic", "rows": 16384,
+            "shape": "dense_paths_events_v1", "groups": 4096, "events": 65536}
     elif kind == "replay":
+        replies = rows if expected_replies is None else expected_replies
         valid = (result["exit_code"] == 0 and value["observation_count"] == rows
                  and value["provenance"] == "replay"
                  and value["reported_source_provenance"] == "synthetic"
-                 and len(value["groups"]) == 4
+                 and len(value["groups"]) == expected_groups
+                 and value["recorded_event_count"] == expected_events
                  and value["coverage"]["complete_within_window"] is True
-                 and sum(g["raw"]["replies"] for g in value["groups"]) == rows)
+                 and sum(g["raw"]["replies"] for g in value["groups"]) == replies
+                 and sum(g["raw"]["timeouts"] for g in value["groups"]) == rows - replies
+                 and all(g["raw"]["other"] == 0 for g in value["groups"]))
+        result["replay_groups"] = len(value["groups"])
+        result["replay_events"] = value["recorded_event_count"]
     elif kind == "check":
         valid = ((value["status"] == "passed" and result["exit_code"] == 0)
                  or (value["status"] == "inconclusive"
@@ -235,10 +246,10 @@ def main():
     parent.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(parent).free < 2 * 1024 * MIB:
         raise ValueError("experiment requires at least 2 GiB free space")
-    root = Path(tempfile.mkdtemp(prefix="synthetic-v1-", dir=parent))
+    root = Path(tempfile.mkdtemp(prefix="synthetic-v2-", dir=parent))
     binaries = {key: value.resolve(strict=True) for key, value in {
         "cli": args.cli, "fixture": args.fixture}.items()}
-    report = {"experiment_version": 1, "provenance": "synthetic",
+    report = {"experiment_version": 2, "provenance": "synthetic",
               "utc_started": datetime.now(timezone.utc).isoformat(),
               "binary_sha256": {key: digest(path) for key, path in binaries.items()},
               "sample_interval_seconds": SAMPLE_SECONDS, "cases": [], "fixtures": []}
@@ -301,6 +312,31 @@ def main():
             raise ValueError("boundary replay changed input/runtime")
         report["replay_boundary_bytes"] = [REPLAY_LIMIT, REPLAY_LIMIT + 1]
         report["boundary_runtime_absent"] = True
+        if artifact_bytes(root) + 16 * MIB + repetitions * MAX_OUTPUT_BYTES > MAX_ARTIFACT_BYTES:
+            raise ValueError("dense shape would exceed experiment artifact budget")
+        dense_root = root / "dense-paths-events"
+        dense_runtime = dense_root / "must-not-create-runtime"
+        env = baseline_env | {"LOCALAPPDATA": str(dense_runtime)}
+        generated = measure([str(binaries["fixture"]), str(dense_root), "16384", "dense"],
+                            "dense-fixture", root, env)
+        validate_result(root, generated, "dense_fixture", 16384)
+        report["cases"].append(generated)
+        dense_recording = dense_root / "recording.json"
+        if dense_recording.stat().st_size > 16 * MIB:
+            raise ValueError("dense input exceeded its declared fixture bound")
+        before = digest(dense_recording)
+        for attempt in range(repetitions):
+            result = measure([str(binaries["cli"]), "replay", "--input", str(dense_recording)],
+                             f"dense-replay-{attempt}", root, env)
+            validate_result(root, result, "replay", 16384, expected_groups=4096,
+                            expected_events=65536, expected_replies=12288)
+            report["cases"].append(result)
+            artifact_bytes(root)
+        if dense_runtime.exists() or digest(dense_recording) != before:
+            raise ValueError("dense replay changed input/runtime")
+        report["dense_shape"] = {"shape_version": 1, "rows": 16384, "groups": 4096,
+                                 "events": 65536, "input_bytes": dense_recording.stat().st_size}
+        report["dense_runtime_absent"] = True
     report["inputs_unchanged"] = True
     report["artifact_bytes"] = artifact_bytes(root)
     report["utc_finished"] = datetime.now(timezone.utc).isoformat()
