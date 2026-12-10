@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — 2026-12-09
+
+- Patch existing serde/serde_core/serde_derive to 1.0.230 and serde_json to 1.0.157 after the fresh advisory gate reports three JSON vulnerabilities and yanked Serde 1.0.229 packages. Add a bounded synthetic regression for RawValue map injection, recursion limits and non-ASCII boolean keys; refresh lockfile/SBOM.
+
+- Prepare two engine-neutral recording parse/replay fuzz oracles, inactive pinned engine adapters, six synthetic seeds per target and a file-only external workspace preparer. Add four stable Rust and four Python preparation contracts to existing Windows/Linux checks. No fuzz runtime dependency or schema change.
+- Review native Windows tooling, exact candidate releases, licensing discrepancy and an isolated bounded ASan smoke proposal. Installation, linked-engine validation and coverage-guided execution await explicit approval; preparation is not fuzzing evidence.
+
 ## Unreleased — 2026-12-06
 
 - Add streaming dense recording shape v1 at 4,096 groups/65,536 events, portable exact-limit/metric/privacy/order and one-over-limit tests, and opt-in resource experiment v2 with 38 checked child results. Keep raw generated data/process samples outside Git/OneDrive.

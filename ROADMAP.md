@@ -1,6 +1,6 @@
 # Development roadmap
 
-Updated 2026-12-06. Phase 0 was delivered and architecture/Phase 1 approved. The Windows CLI, bounded storage/replay, route-worker/cooperative shutdown hardening, Windows free-volume guard and explicit bounded backup pruning are implemented. Synthetic transaction-boundary termination tests and a deterministic recording mutation smoke corpus extend the evidence. Internal 0.1.5 adds bounded read-only database checks and typed backup outcomes; these do not prove restoration or full application-data validity. Full Phase 1 acceptance remains open, including real adapter/VPN/native cancellation, disk-full/power-loss recovery, persistent import, broad fuzzing and soak validation. Phase 2+ has not begun. The broad MVP is split into independently useful internal releases and is not a promise to implement every metric on all hardware.
+Updated 2026-12-09. Phase 0 was delivered and architecture/Phase 1 approved. The Windows CLI, bounded storage/replay, route-worker/cooperative shutdown hardening, Windows free-volume guard and explicit bounded backup pruning are implemented. Synthetic transaction-boundary termination tests and a deterministic recording mutation smoke corpus extend the evidence. Internal 0.1.5 adds bounded read-only database checks and typed backup outcomes; these do not prove restoration or full application-data validity. Full Phase 1 acceptance remains open, including real adapter/VPN/native cancellation, disk-full/power-loss recovery, persistent import, broad fuzzing and soak validation. Phase 2+ has not begun. The broad MVP is split into independently useful internal releases and is not a promise to implement every metric on all hardware.
 
 ## Phases, dependencies and gates
 
@@ -30,7 +30,7 @@ Deferred: full Linux, SteamOS validation, AI/cloud/accounts/payments, community 
 
 ## Current handoff
 
-The 2026-12-06 extension adds a chosen maximum-group/event replay shape, explicit v2 measurements and shared backup-work budget regressions. These are bounded synthetic checks; tool/target review for coverage-guided fuzzing is next, with no installation authorized by this handoff alone.
+The 2026-12-09 [fuzzing preparation](docs/FUZZING.md) adds stable oracles, synthetic seeds, inactive adapters and external file-only workspace preparation. Review identifies exact candidate tools, native Windows prerequisites, license reconciliation and a bounded ASan smoke proposal. Tool installation and engine runs await explicit approval; broader coverage and Phase 1 acceptance remain open. The earlier dense-shape and shared backup-budget regressions remain ordinary synthetic evidence.
 
 Initial [bounded synthetic resource measurements](docs/RESOURCE_MEASUREMENTS.md) now cover larger main/backup reads and replay byte boundaries, with a measured input-allocation correction. Wider shapes, maximal budgets, live observer effects and soak acceptance remain open within Phase 1.
 

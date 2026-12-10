@@ -1,6 +1,28 @@
 use super::*;
 use serde_json::{Value, json};
 
+#[test]
+fn patched_json_rejects_raw_map_injection_and_handles_hostile_keys() {
+    // Small synthetic probes for RUSTSEC-2026-0649/0650/0659. Never run an
+    // unbounded stack-exhaustion payload on the development host.
+    let map: serde_json::Map<String, Value> =
+        serde_json::from_str(r#"{"$serde_json::private::RawValue":"1,\"role\":\"admin\""}"#)
+            .unwrap();
+    assert!(<Box<RawValue> as serde::Deserialize>::deserialize(&map).is_err());
+    let mut nested = "1".to_owned();
+    for _ in 0..2 {
+        let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120))
+            .replace('\\', "\\u005c")
+            .replace('"', "\\u0022");
+        nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+    }
+    assert!(serde_json::from_str::<Value>(&nested).is_err());
+    let error = serde_json::from_str::<std::collections::HashMap<bool, u8>>(r#"{"éx":1}"#)
+        .unwrap_err()
+        .to_string();
+    assert!(std::str::from_utf8(error.as_bytes()).is_ok());
+}
+
 fn sample(sequence: u64) -> Value {
     json!({"target_id":"t0","sequence":sequence,"segment_id":0,"route_epoch":0,"scheduled_due_ns":sequence*1_000_000_000,"dispatched_ns":sequence*1_000_000_000,"completed_ns":sequence*1_000_000_000+100,"outcome":"reply","api_rtt_ms":10.0,"send_state":"api_submitted","scheduling_impaired":false,"native_error":null,"reason":null})
 }

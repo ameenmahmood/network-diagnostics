@@ -9,8 +9,8 @@ rust-version = "1.100.1"
 publish = false
 
 [workspace.dependencies]
-serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = { version = "=1.0.154", features = ["raw_value"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.157", features = ["raw_value"] }
 tokio = { version = "=1.54.1", features = ["rt", "macros", "time", "sync", "signal"] }
 rusqlite = { version = "=0.43.0", features = ["bundled", "backup", "hooks"] }
 clap = { version = "=4.6.10", features = ["derive"] }

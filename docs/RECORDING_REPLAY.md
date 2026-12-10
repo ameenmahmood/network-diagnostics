@@ -1,5 +1,7 @@
 # Bounded offline recording replay
 
+Prepared 2026-12-09: [engine-neutral parse/replay fuzz oracles](FUZZING.md) and synthetic seed/size/reader/privacy contracts run under stable Rust. Campaign cap is 1 MiB; it does not replace the product parser limit. Thin engine adapters are inactive templates and have not been linked, sanitized or coverage-fuzzed.
+
 Implemented in internal 0.1.2 within Phase 1. `replay --input PATH` loads an existing v1 JSON export, validates it and prints deterministic JSON summaries. This is an in-memory import into offline analysis: it does not add sessions to history, write a recording catalog, start collectors, resolve addresses, execute embedded text or modify the input/runtime database. Persisted library import is deferred.
 
 ```powershell
