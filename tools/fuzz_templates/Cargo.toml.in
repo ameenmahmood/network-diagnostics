@@ -1,0 +1,34 @@
+[package]
+name = "network-diagnostic-fuzz-targets"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+diagnostic-model = { path = "@MODEL_PATH@" }
+diagnostic-core = { path = "@CORE_PATH@" }
+serde_json = { version = "=1.0.157", features = ["raw_value"] }
+libfuzzer-sys = "=0.4.13"
+
+[lib]
+path = "fuzz_oracles.rs"
+
+[[bin]]
+name = "recording_parse"
+path = "fuzz_targets/recording_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "recording_replay"
+path = "fuzz_targets/recording_replay.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]

@@ -34,6 +34,8 @@ git diff --check
 .\tools\dev.ps1 test --workspace --locked
 ```
 
+Optional [fuzz target preparation and tooling review](docs/FUZZING.md) uses stable tests and writes candidate files outside OneDrive. No fuzzing engine or new toolchain is installed by preparation.
+
 There is no installer yet. Run the built executable:
 
 ```powershell

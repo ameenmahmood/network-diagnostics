@@ -1,5 +1,7 @@
 # Phase 1 development and CLI usage
 
+The [fuzzing preparation guide](FUZZING.md) documents stable oracle tests and `python -B tools/prepare_fuzz.py`, which only writes a fresh external candidate workspace. It installs/runs no engine; approved isolated setup and bounded ASan validation remain pending.
+
 Architecture/Phase 1 approved 2026-12-02. This is an internal Windows network-measurement prototype, not the finished diagnostic product or a public software release.
 
 ## Implemented

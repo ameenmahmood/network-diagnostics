@@ -37,8 +37,8 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Deterministic and storage tests
         run: cargo test --workspace --locked
-      - name: Synthetic resource harness contracts
-        run: python -B -m unittest discover -s tools/tests -p test_resource_probe.py
+      - name: Development harness contracts
+        run: python -B -m unittest discover -s tools/tests -p 'test_*.py'
       - name: Windows native loopback (no external probes)
         if: runner.os == 'Windows'
         run: cargo test --workspace --locked native_loopback -- --ignored
