@@ -24,6 +24,10 @@ def prepare(repository: Path, parent: Path) -> Path:
     parsed = tomllib.loads(manifest)
     if parsed["dependencies"]["libfuzzer-sys"] != "=0.4.13" or parsed["package"]["publish"]:
         raise ValueError("candidate dependency/publication contract changed")
+    lock = (templates / "targets.Cargo.lock.in").read_bytes()
+    packages = tomllib.loads(lock.decode("utf-8"))["package"]
+    if sum(p["name"] == "libfuzzer-sys" and p["version"] == "0.4.13" for p in packages) != 1:
+        raise ValueError("reviewed target lockfile changed")
     oracle = (repository / "tools/fuzz_oracles.rs").read_bytes()
     seeds = {name: (templates / "seeds" / f"{name}.json").read_bytes()
              for name in ("redacted", "sensitive", "gap", "invalid")}
@@ -35,6 +39,7 @@ def prepare(repository: Path, parent: Path) -> Path:
     # caller-selected workspace. All subsequent files live in this owned root.
     root = Path(tempfile.mkdtemp(prefix="recording-v1-", dir=parent))
     (root / "Cargo.toml").write_text(manifest, encoding="utf-8", newline="\n")
+    (root / "Cargo.lock").write_bytes(lock)
     (root / "fuzz_oracles.rs").write_bytes(oracle)
     targets = root / "fuzz_targets"
     targets.mkdir()
@@ -47,6 +52,7 @@ def prepare(repository: Path, parent: Path) -> Path:
             (corpus / name).write_bytes(data)
     metadata = {"preparation_version": 1, "status": "prepared_not_built_or_fuzzed",
                 "oracle_sha256": hashlib.sha256(oracle).hexdigest(),
+                "lock_sha256": hashlib.sha256(lock).hexdigest(),
                 "candidate_cargo_fuzz": "0.13.2", "candidate_libfuzzer_sys": "0.4.13",
                 "candidate_nightly": "nightly-2026-12-08", "seed_count_per_target": len(seeds),
                 "max_input_bytes": 1048576}

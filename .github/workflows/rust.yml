@@ -64,3 +64,5 @@ jobs:
         run: |
           audit_binary=$(find "$RUNNER_TEMP/audit" -type f -name cargo-audit -print -quit)
           "$audit_binary" audit --file Cargo.lock --deny warnings
+          "$audit_binary" audit --file tools/fuzz_templates/cargo-fuzz.Cargo.lock.in --deny warnings
+          "$audit_binary" audit --file tools/fuzz_templates/targets.Cargo.lock.in --deny warnings

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — 2026-12-10
+
+- Complete the authorized isolated nightly/cargo-fuzz setup and two bounded ASan recording smoke runs: 10,000 executions each, coverage feedback, zero observed findings/artifacts. Preserve raw logs/corpora outside Git/OneDrive; this does not close broad fuzzing or Phase 1 acceptance.
+- Add a sequential offline smoke supervisor with fixed input/time/RSS/output/storage limits, owned-child cleanup and five portable helper contracts. Preparation copies the reviewed target lockfile without resolving or running commands. CI audits separate inert tool/target locks alongside the product lock; product packages/features/version remain unchanged.
+- Patch four dependencies in the separate cargo-fuzz 0.13.2 tool lock after current advisories, retain tool/runtime license notices and record a path-free tooling inventory. No global PATH, default toolchain, OS or product dependency change.
+
 ## Unreleased — 2026-12-09
 
 - Patch existing serde/serde_core/serde_derive to 1.0.230 and serde_json to 1.0.157 after the fresh advisory gate reports three JSON vulnerabilities and yanked Serde 1.0.229 packages. Add a bounded synthetic regression for RawValue map injection, recursion limits and non-ASCII boolean keys; refresh lockfile/SBOM.

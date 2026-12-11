@@ -35,7 +35,7 @@ External AI/cloud telemetry requires explicit consent and a preview of transmitt
 
 ## Structure, conventions, and commands
 
-Current: Rust workspace with `apps/cli`, `crates/diagnostic-model`, `diagnostic-core`, `collector-windows`, `diagnostic-storage`; documentation in `docs/`. Rust 1.100.1 and direct dependencies are pinned; Cargo.lock and a generated source SBOM are committed. The isolated Windows toolchain/cache/build output lives under `%LOCALAPPDATA%\NetworkDiagnosticDev`, with no global PATH modification. Use `tools/dev.ps1`; do not generate target output in OneDrive. See docs/DEVELOPMENT.md.
+Current: Rust workspace with `apps/cli`, `crates/diagnostic-model`, `diagnostic-core`, `collector-windows`, `diagnostic-storage`; documentation in `docs/`. Rust 1.100.1 and direct dependencies are pinned; Cargo.lock and a generated source SBOM are committed. The isolated Windows toolchain/cache/build output lives under `%LOCALAPPDATA%\NetworkDiagnosticDev`, with no global PATH modification. Use `tools/dev.ps1`; do not generate target output in OneDrive. See docs/DEVELOPMENT.md. Optional development-only fuzz tooling is isolated under that directory’s `fuzz/` subtree: dated nightly-2026-12-08, cargo-fuzz 0.13.2 with a reviewed tool-only dependency lock, and libfuzzer-sys 0.4.13. The owner directed the proposed setup and two bounded synthetic smoke runs on 2026-12-10; both are complete. This does not authorize continuous/extended campaigns or changes to product dependencies/default toolchains. See docs/FUZZING.md.
 
 Current verification:
 

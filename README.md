@@ -34,7 +34,7 @@ git diff --check
 .\tools\dev.ps1 test --workspace --locked
 ```
 
-Optional [fuzz target preparation and tooling review](docs/FUZZING.md) uses stable tests and writes candidate files outside OneDrive. No fuzzing engine or new toolchain is installed by preparation.
+Optional [fuzz tooling and bounded smoke evidence](docs/FUZZING.md) records the isolated ASan/coverage setup and 20,000 synthetic executions with no observed findings. Stable helper tests run in CI; campaigns remain explicit and bounded. File preparation installs/runs no tools.
 
 There is no installer yet. Run the built executable:
 
