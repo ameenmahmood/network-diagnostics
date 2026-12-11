@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — target market update, 2026-12-10
+
+- Make individuals with demanding internet reliability needs the primary audience, with professional esports players as a specialist segment. Replace broad gamer-first positioning across project guidance, requirements, roadmap, feasibility, competitive positioning and validation plans.
+- Prioritize dependable bounded recording, explicit measurement coverage, incident evidence, redacted support/ISP reports and follow-up comparisons. Keep planned alerts/background modes and esports telemetry distinct from implemented Phase 1 capabilities; retain application-loss interpretation limits and all collection/release gates.
+
 ## Unreleased — offline runtime rollback rehearsal
 
 - Exercise the CLI before, during and after an offline synthetic runtime swap. Reject an invalid staged database, preserve the original database with its committed WAL, check the restored export and replay, then roll back and recover the newer session and original retention policy.

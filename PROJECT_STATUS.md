@@ -1,5 +1,15 @@
 # Project status and handoff
 
+## Target market and documentation update
+
+Updated 2026-12-10. The owner selected individuals whose work or critical activities depend on extremely reliable internet, with professional esports players as a specialist segment, superseding broad gamer-first positioning. The intended value is to understand reliability, investigate failures and verify measured improvement. Dependable recording, explicit coverage, incident evidence, redacted support/ISP reports and follow-up comparisons lead the plan. Alerts/background modes remain planned; ICMP timeouts do not establish application packet loss, and zero-loss/uninterrupted-service guarantees are not promised.
+
+Branch `codex/reliability-market-positioning` starts from clean synchronized main `67e72d3` — `Merge pull request #14 from ameenmahmood/codex/rehearse-runtime-rollback`. Meaningful files are AGENTS.md, README.md, ROADMAP.md, docs/PRODUCT_REQUIREMENTS.md, docs/FEASIBILITY_REPORT.md, docs/COMPETITIVE_ANALYSIS.md, docs/VALIDATION.md, docs/PHASE_1_PLAN.md, CHANGELOG.md and this status. The update records audience-specific workflows, pilot measures and conditional esports acceptance. Phase 1 remains the current implementation phase; no source, dependencies, formats, sampling defaults or collection/expense/release permissions change. The ignored nested clone remains untouched.
+
+Local documentation checks pass for all 36 Markdown files and Git whitespace checks pass. The exact ten-file staged diff/list was reviewed; a limited added-line credential/private-key/personal-path/IPv4 scan found no matches, not a comprehensive secret-scanner guarantee. No Rust or native tests were rerun locally for this documentation-only change. Commit `2e364358bb2a19b9f356d1a27c5a84006dca5034` — `docs: focus product on internet reliability users` — was pushed successfully to the verified public origin; the remote head matched and the working tree was clean. [PR #15](https://github.com/ameenmahmood/network-diagnostics/pull/15) records final-head Windows/Linux/advisory/documentation checks and integration results under the standing merge gate. This publication note changes only the status; obtain its own final commit/merge identity from Git.
+
+Existing implementation evidence and open Phase 1 gates below remain applicable. Next implementation work stays within those gates; later diagnostic, desktop, audience-pilot and commercial work retains its review boundaries. Earlier branch handoffs below are historical.
+
 ## Offline runtime rollback rehearsal
 
 Branch `codex/rehearse-runtime-rollback` builds on main `38d902975b094f7f661409dd2ade3d46d6d5c0e8`. PR #13 merged the standalone backup restoration cases. Main passed [Windows, Linux and dependency CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/48692248546) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/48692248553).

@@ -6,7 +6,7 @@ Read this file, README.md, PROJECT_STATUS.md, ROADMAP.md, and relevant design do
 
 ## Scope and current gate
 
-Build a commercial-quality, local-first diagnostic product for network and gaming problems. Root-cause investigation is the differentiator. **The owner approved the architecture and Phase 1 scope on 2026-12-02 (“approved and continue”).** Proceed autonomously within Phase 1; do not request architecture approval again. ADRs are Accepted as design direction, not proof of implementation. Later major phases and changes still follow the review boundaries below.
+Build a commercial-quality, local-first internet reliability diagnostic product for individuals whose work or other critical activities depend on an extremely reliable connection. Professional esports players are a specialist target segment; broad consumer gaming is not the primary market. The owner selected this positioning on 2026-12-10. Root-cause investigation is the differentiator. **The owner approved the architecture and Phase 1 scope on 2026-12-02 (“approved and continue”).** Proceed autonomously within Phase 1; do not request architecture approval again. ADRs are Accepted as design direction, not proof of implementation. Later major phases and changes still follow the review boundaries below.
 
 Implement incrementally after approval; do not start multiple major phases without justification. Rust CLI before desktop polish; Windows 11 first; future Linux abstractions; no macOS/mobile work. Keep account, cloud, AI, licensing services, subscriptions, invasive overlays, custom drivers, and automatic system changes deferred.
 
