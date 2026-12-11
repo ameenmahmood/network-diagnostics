@@ -40,6 +40,8 @@ Synthetic tests cover preview/apply, explicit legacy inclusion, protected newest
 
 Two [synthetic restoration rehearsals](RECOVERY_CORPUS.md#standalone-snapshot-restoration-rehearsals) exercise published migration and compaction snapshots as independent databases. The cases verify committed WAL data, custom policy, history, exports, integrity and writes after reopening. An inventory result of `passed` still describes the bounded structural inspection of that specific file.
 
+The [offline runtime cutover and rollback rehearsal](RECOVERY_CORPUS.md#offline-runtime-cutover-and-rollback-rehearsal) exercises the CLI against an existing synthetic runtime. It preserves the entire original data directory with its committed WAL while validating a separately staged snapshot, then confirms that rollback recovers the newer session and original policy. The rehearsal runs with test readers closed and the application writer lock held. The directory moves leave a brief gap in which `storage check` reports `missing`.
+
 The [recovery corpus v1](RECOVERY_CORPUS.md), added 2026-12-05, terminates dedicated synthetic children at four known Store transaction boundaries. Committed WAL rows survive, unfinished batch/retention/migration transactions roll back, prior purging resumes and the completed migration backup remains readable. Five malformed/versioned main-file cases refuse prune deletion and preserve exact main/backup bytes. These checks do not establish power-loss durability or general corruption repair.
 
 ## Paths and synchronization

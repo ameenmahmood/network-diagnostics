@@ -1,5 +1,7 @@
 # Phase 1 implementation and acceptance evidence
 
+The [offline runtime rollback rehearsal](RECOVERY_CORPUS.md#offline-runtime-cutover-and-rollback-rehearsal) extends N9 evidence through the CLI. It covers staging rejection, writer exclusion, the missing-database interval, redacted export and replay, and restoration of a newer WAL session on rollback. The runtime is synthetic and offline. Interrupted moves and physical storage failures remain open.
+
 [Synthetic backup restoration rehearsals](RECOVERY_CORPUS.md#standalone-snapshot-restoration-rehearsals) cover one migration snapshot with committed WAL data and one pre-compaction snapshot with a custom policy. Both restored copies pass integrity and foreign-key checks, preserve history and redacted exports, and support independent writes. This extends N9 durability evidence. Physical storage failure and recovery of a live runtime remain open.
 
 The 2026-12-10 [authorized ASan smoke](FUZZING.md) completed 10,000 executions for each recording target, with observed coverage growth and no findings/crash artifacts. Five new portable supervisor contracts check owned-child/limit/log behavior; an additional inventory/lock identity contract brings helper tests to sixteen. These few-second capped runs do not establish broad fuzzing, native behavior, monitoring overhead or full Phase 1 acceptance. Production source/dependencies remain unchanged by this extension; current check/publication state belongs in PROJECT_STATUS.md.

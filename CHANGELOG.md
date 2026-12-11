@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — offline runtime rollback rehearsal
+
+- Exercise the CLI before, during and after an offline synthetic runtime swap. Reject an invalid staged database, preserve the original database with its committed WAL, check the restored export and replay, then roll back and recover the newer session and original retention policy.
+
 ## Unreleased — synthetic backup restoration
 
 - Rehearse restoring the migration and compaction safety snapshots in fresh synthetic stores. Verify committed WAL data, history, storage policy, redacted exports, SQLite integrity, foreign keys and independent writes after reopening.
