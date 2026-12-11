@@ -5,13 +5,26 @@ use diagnostic_model::{
 };
 use diagnostic_storage::Store;
 use serde_json::{Value, json};
-use std::{path::PathBuf, process::Command};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+};
 #[path = "../../../tools/test_temp.rs"]
 mod test_temp;
 
 struct Fixture {
     root: PathBuf,
 }
+
+fn cli(root: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_network-diagnostic"));
+    command
+        .env("LOCALAPPDATA", root)
+        .env("XDG_STATE_HOME", root);
+    command
+}
+
 impl Fixture {
     fn new() -> Self {
         let root =
@@ -20,9 +33,7 @@ impl Fixture {
         Self { root }
     }
     fn run(&self, file: &std::path::Path) -> std::process::Output {
-        Command::new(env!("CARGO_BIN_EXE_network-diagnostic"))
-            .env("LOCALAPPDATA", self.root.join("untouched-runtime"))
-            .env("XDG_STATE_HOME", self.root.join("untouched-runtime"))
+        cli(&self.root.join("untouched-runtime"))
             .args(["replay", "--input"])
             .arg(file)
             .output()
@@ -89,6 +100,182 @@ impl Fixture {
         store.finish(&header.session_id, "completed").unwrap();
         store
     }
+}
+
+const DB: &str = "sessions.sqlite";
+const WAL: &str = "sessions.sqlite-wal";
+const REHEARSAL_OWNER: &str = "synthetic-runtime-rehearsal";
+
+fn cli_ok(output: Output) -> Vec<u8> {
+    assert!(
+        output.status.success(),
+        "CLI failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output.stdout
+}
+
+fn check_runtime(root: &Path, expected: &str) {
+    let output = cli(root).args(["storage", "check"]).output().unwrap();
+    assert_eq!(output.status.success(), expected == "passed");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()["status"],
+        expected
+    );
+}
+
+fn policy_days(root: &Path) -> Value {
+    let status = cli_ok(cli(root).args(["storage", "status"]).output().unwrap());
+    serde_json::from_slice::<Value>(&status).unwrap()["policy"]["retention_days"].clone()
+}
+
+#[test]
+#[ignore = "owned child for the synthetic runtime rollback rehearsal"]
+fn runtime_rehearsal_wal_child() {
+    let root = PathBuf::from(std::env::var_os("ND_REHEARSAL_ROOT").unwrap())
+        .canonicalize()
+        .unwrap();
+    assert_eq!(
+        root.parent().unwrap(),
+        std::env::temp_dir().canonicalize().unwrap()
+    );
+    assert!(
+        root.file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("nd-replay-")
+    );
+    assert_eq!(fs::read(root.join(REHEARSAL_OWNER)).unwrap(), b"test-only");
+    let runtime = root.join("active/NetworkDiagnostic");
+    let db = runtime.join("data").join(DB).canonicalize().unwrap();
+    assert!(db.starts_with(&root));
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(runtime.join("monitor.lock"))
+        .unwrap();
+    lock.try_lock().unwrap();
+    let store = Store::open(&db).unwrap();
+    let mut header = store.header("synthetic-source").unwrap();
+    header.session_id = "after-snapshot".into();
+    store.create_session(&header, 2).unwrap();
+    // Exit with the connection open so SQLite leaves the committed WAL in place.
+    std::process::exit(0);
+}
+
+#[test]
+fn offline_runtime_cutover_and_rollback_preserve_the_original_database_and_wal() {
+    let fixture = Fixture::new();
+    let source = fixture.store();
+    let mut expected = Vec::new();
+    source
+        .export_json("synthetic-source", &mut expected, false)
+        .unwrap();
+    drop(source);
+    let saved = fixture.root.join("synthetic.sqlite");
+    let saved_bytes = fs::read(&saved).unwrap();
+    let active = fixture.root.join("active");
+    let active_root = active.join("NetworkDiagnostic");
+    let live = active_root.join("data");
+    let lock_path = active_root.join("monitor.lock");
+    let original = fixture.root.join("original-data");
+    let staged = fixture.root.join("staging");
+    let staged_data = staged.join("NetworkDiagnostic/data");
+    let retired = fixture.root.join("retired-restored-data");
+    for dir in [&live, &staged_data] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    fs::copy(&saved, live.join(DB)).unwrap();
+    cli_ok(
+        cli(&active)
+            .args(["storage", "configure", "--retention-days", "3"])
+            .output()
+            .unwrap(),
+    );
+    let main_before_wal = fs::read(live.join(DB)).unwrap();
+    fs::write(fixture.root.join(REHEARSAL_OWNER), b"test-only").unwrap();
+    cli_ok(
+        Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "runtime_rehearsal_wal_child", "--ignored"])
+            .env("ND_REHEARSAL_ROOT", &fixture.root)
+            .output()
+            .unwrap(),
+    );
+    let original_wal = fs::read(live.join(WAL)).unwrap();
+    assert!(original_wal.len() > 32 && fs::read(live.join(DB)).unwrap() == main_before_wal);
+    let prior_history = cli_ok(cli(&active).arg("history").output().unwrap());
+    assert!(
+        std::str::from_utf8(&prior_history)
+            .unwrap()
+            .contains("after-snapshot\trunning")
+    );
+    assert_eq!(policy_days(&active), 3);
+
+    // A failed preflight affects only the staging directory.
+    fs::write(staged_data.join(DB), b"synthetic invalid database").unwrap();
+    check_runtime(&staged, "unsupported");
+    assert!(fs::read(live.join(DB)).unwrap() == main_before_wal);
+    assert!(fs::read(live.join(WAL)).unwrap() == original_wal);
+    fs::copy(&saved, staged_data.join(DB)).unwrap();
+    check_runtime(&staged, "passed");
+    // A read-only check of a WAL-mode database can leave an empty WAL file.
+    // The archived original has committed frames and stays paired with its main file.
+    match fs::metadata(staged_data.join(WAL)) {
+        Ok(info) => assert_eq!(info.len(), 0),
+        Err(error) => assert_eq!(error.kind(), std::io::ErrorKind::NotFound),
+    }
+    assert!(fs::read(staged_data.join(DB)).unwrap() == saved_bytes);
+
+    // Keep the writer lock at its original path while swapping only data directories.
+    // All test readers have exited before the first rename.
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(lock_path)
+        .unwrap();
+    lock.try_lock().unwrap();
+    let refused = cli(&active)
+        .args(["storage", "configure", "--retention-days", "9"])
+        .output()
+        .unwrap();
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("already active"));
+
+    fs::rename(&live, &original).unwrap();
+    check_runtime(&active, "missing");
+    assert!(!live.exists());
+    fs::rename(&staged_data, &live).unwrap();
+    check_runtime(&active, "passed");
+    let restored_history = cli_ok(cli(&active).arg("history").output().unwrap());
+    assert_eq!(
+        std::str::from_utf8(&restored_history).unwrap(),
+        "synthetic-source\tcompleted\tUTC epoch ns=1\n"
+    );
+    assert_eq!(policy_days(&active), 7);
+    let output = fixture.root.join("restored.json");
+    cli_ok(
+        cli(&active)
+            .args(["export", "synthetic-source", "--output"])
+            .arg(&output)
+            .output()
+            .unwrap(),
+    );
+    assert!(fs::read(&output).unwrap() == expected);
+    let replay = cli_ok(fixture.run(&output));
+    let report: Value = serde_json::from_slice(&replay).unwrap();
+    assert_eq!(report["groups"][0]["raw"]["mean_ms"], 30.0);
+
+    // Roll back without overwriting the restored copy or splitting the original WAL pair.
+    assert!(fs::read(original.join(DB)).unwrap() == main_before_wal);
+    assert!(fs::read(original.join(WAL)).unwrap() == original_wal);
+    fs::rename(&live, &retired).unwrap();
+    fs::rename(&original, &live).unwrap();
+    check_runtime(&active, "passed");
+    let rolled_back = cli_ok(cli(&active).arg("history").output().unwrap());
+    assert!(rolled_back == prior_history);
+    assert_eq!(policy_days(&active), 3);
+    assert!(retired.join(DB).is_file());
+    assert!(fs::read(&saved).unwrap() == saved_bytes);
 }
 
 #[test]

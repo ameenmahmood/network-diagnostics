@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Offline runtime rollback rehearsal
+
+Branch `codex/rehearse-runtime-rollback` builds on main `38d902975b094f7f661409dd2ade3d46d6d5c0e8`. PR #13 merged the standalone backup restoration cases. Main passed [Windows, Linux and dependency CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/48692248546) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/48692248553).
+
+`apps/cli/tests/replay_cli.rs` exercises staged validation, writer exclusion, the missing-path interval and directory rollback using an existing synthetic runtime. A closed snapshot serves as staging input. A dedicated test child writes a newer session in WAL. The CLI checks, exports and replays the staged data, then sees the newer WAL session and original retention after rollback. The original main file, original committed WAL and saved snapshot retain their bytes through the move. The first focused run found that SQLite can create an empty staging WAL during read-only checks. The final test distinguishes it from the original WAL containing committed frames. See [rehearsal evidence](docs/RECOVERY_CORPUS.md#offline-runtime-cutover-and-rollback-rehearsal).
+
+Local verification passed 98 ordinary Rust tests, 16 Python helper tests, both native loopback integrations, strict Clippy, rustfmt, 36 documentation files and three advisory audits against 1,640 advisories at `b6bd079d7ce4e1ea314929f0f34728f9a4bef488`. Publication and final CI are tracked on the branch PR. The rehearsal covers offline local moves with cooperative writer exclusion. Interrupted cutover, live recovery, physical storage faults, native route behavior and the broader soak gates remain open.
+
 ## Synthetic recovery and restoration
 
 Branch `codex/verify-backup-restoration` builds on clean synchronized main `6a720808288b514b56d112f4052c93cb60236d17`, the PR #12 merge. Main passed [Windows, Linux and dependency audits](https://github.com/ameenmahmood/network-diagnostics/actions/runs/48690589564) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/48690589573).
