@@ -37,6 +37,8 @@ Pruning still requires explicit policy/apply and the application writer lock. It
 
 ## Evidence
 
+[Standalone snapshot restoration rehearsals](RECOVERY_CORPUS.md#standalone-snapshot-restoration-rehearsals) provide separate evidence for two synthetic migration and compaction snapshots. These tests reopen independent copies and compare data, policy and exports after restoration.
+
 Two added synthetic inventory tests inject a calibrated shared callback budget across three closed copies. One copy passes, the next reports `budget_exhausted` plus `SQLITE_INTERRUPT`, and the remaining copy is deferred with no SQLite code and no further callbacks. All bytes are preserved; a fresh normal inventory passes independently. A zero-callback allowance also keeps incomplete/unrecognized artifacts' own reasons and byte accounting explicit. The test-only budget uses one-instruction callbacks and a separate watchdog; production's five-second/10,000-callback settings and caps are unchanged. Callback work is calibrated per fixture because SQLite's instruction interval is approximate and callbacks can occur during prepare as well as execution. This is inventory evidence, not an OS denial or physical storage/fault test. [SQLite progress contract](https://sqlite.org/c3ref/progress_handler.html).
 
 The [bounded synthetic resource series](RESOURCE_MEASUREMENTS.md) additionally measures read checks and two-copy inventories up to 131,072 observations/56,090,624-byte standalone databases. These all passed on the tested Windows development machine; wider sizes, active-WAL effects and maximum-copy/budget behavior remain open.

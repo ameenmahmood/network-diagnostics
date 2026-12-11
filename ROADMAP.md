@@ -30,6 +30,8 @@ Deferred: full Linux, SteamOS validation, AI/cloud/accounts/payments, community 
 
 ## Current handoff
 
+[Standalone backup restoration rehearsals](docs/RECOVERY_CORPUS.md#standalone-snapshot-restoration-rehearsals) now cover published migration and compaction snapshots, including committed WAL data, custom policy and continued writes in an isolated copy. Physical storage recovery and restoration of an existing runtime remain open.
+
 The 2026-12-09 [fuzzing preparation](docs/FUZZING.md) adds stable oracles, synthetic seeds, inactive adapters and external file-only workspace preparation. Review identifies exact candidate tools, native Windows prerequisites, license reconciliation and a bounded ASan smoke proposal. The owner directed the isolated setup and two bounded runs on 2026-12-10; both now pass with 10,000 ASan/coverage executions per target and no observed findings. Reviewed tool/target locks, a sequential supervisor and portable helper contracts preserve repeatability. Broader campaigns and Phase 1 acceptance remain open. The earlier dense-shape and shared backup-budget regressions remain ordinary synthetic evidence.
 
 Initial [bounded synthetic resource measurements](docs/RESOURCE_MEASUREMENTS.md) now cover larger main/backup reads and replay byte boundaries, with a measured input-allocation correction. Wider shapes, maximal budgets, live observer effects and soak acceptance remain open within Phase 1.

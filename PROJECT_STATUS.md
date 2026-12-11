@@ -1,5 +1,15 @@
 # Project status and handoff
 
+## Synthetic recovery and restoration
+
+Branch `codex/verify-backup-restoration` builds on clean synchronized main `6a720808288b514b56d112f4052c93cb60236d17`, the PR #12 merge. Main passed [Windows, Linux and dependency audits](https://github.com/ameenmahmood/network-diagnostics/actions/runs/48690589564) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/48690589573).
+
+Two portable tests in `crates/diagnostic-storage/src/recovery_tests.rs` rehearse restoring migration and compaction snapshots into fresh stores. They check schema, history, WAL-only committed observations, custom policy, exports, integrity, foreign keys and independent writes. The migration fixture holds a read transaction at the pre-write snapshot so session completion cannot checkpoint away the WAL-only condition. The compaction fixture saves an additional session later and verifies that it stays outside the older snapshot. The originals retain their bytes. See [restoration evidence](docs/RECOVERY_CORPUS.md#standalone-snapshot-restoration-rehearsals).
+
+Local verification passed 97 ordinary Rust tests, 16 Python helper tests, both native loopback tests, formatting, strict Clippy, 36 Markdown files and all three advisory audits against 1,640 advisories at `b6bd079d7ce4e1ea314929f0f34728f9a4bef488`. The implementation commit is titled `test: rehearse standalone backup restoration`. Publication and the final CI state are recorded in its PR. Phase 1 remains open. The next storage gap is recovery from physical storage faults and restoration of an existing runtime. Native route and soak validation remain open.
+
+## Previous Phase 1 handoff
+
 Updated 2026-12-10. Current phase: **Phase 1 Windows network CLI; validation/hardening in progress**. Current work branch `codex/bounded-fuzz-smoke`, based on verified clean synchronized main `7ff7edb7b0981f265c56e95d7c2ea864d3ef0ac5` — `Merge pull request #11 from ameenmahmood/codex/fuzz-target-preparation`. PR #11 is merged; its reviewed/proposed/actual trees match and main's Windows/Linux/documentation/advisory checks passed. Earlier pending installation/merge statements below are historical. Obtain this handoff's own hash through Git; return to clean synchronized main after the standing merge gates pass.
 
 ## Current isolated fuzz smoke evidence
