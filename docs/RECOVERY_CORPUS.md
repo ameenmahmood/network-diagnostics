@@ -1,5 +1,7 @@
 # Synthetic recovery and recording corpus v1
 
+Added 2026-12-10: the [bounded recording ASan/coverage smoke](FUZZING.md) passes 20,000 total engine executions. It sends no probes and uses no database or real recording. This is separate from the original deterministic corpus below and provides no power-loss/restoration evidence.
+
 Prepared 2026-12-09: [coverage-guided fuzzing target/tooling review](FUZZING.md) adds stable oracle checks and external file-only preparation. No engine run, broad fuzzing, native fault or recovery gate is closed by that preparation.
 
 Added 2026-12-06: a separate [dense path/event shape v1](RESOURCE_MEASUREMENTS.md#v2-maximum-groupevent-shape) exercises 4,096 groups, 65,536 events, filtering/jitter gaps, order invariance and one-over-limit failures. It does not alter the six seeds/3,072 mutation attempts in the original mutation smoke corpus below. Internal version remains 0.1.5; no dependency or accepted-format change.

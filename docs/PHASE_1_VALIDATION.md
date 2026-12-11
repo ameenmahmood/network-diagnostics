@@ -1,6 +1,8 @@
 # Phase 1 implementation and acceptance evidence
 
-The 2026-12-09 [fuzz target preparation](FUZZING.md) adds four ordinary stable Rust contracts and four Python preparation contracts. The existing JSON dependency patch also adds a bounded advisory regression. No fuzz engine, nightly or candidate fuzz dependency has been installed/resolved; no ASan/coverage result is claimed. Full Phase 1 acceptance stays open. Current actual check/publication results belong in PROJECT_STATUS.md.
+The 2026-12-10 [authorized ASan smoke](FUZZING.md) completed 10,000 executions for each recording target, with observed coverage growth and no findings/crash artifacts. Five new portable supervisor contracts check owned-child/limit/log behavior; an additional inventory/lock identity contract brings helper tests to sixteen. These few-second capped runs do not establish broad fuzzing, native behavior, monitoring overhead or full Phase 1 acceptance. Production source/dependencies remain unchanged by this extension; current check/publication state belongs in PROJECT_STATUS.md.
+
+The 2026-12-09 [fuzz target preparation](FUZZING.md) adds four ordinary stable Rust contracts and four Python preparation contracts. The existing JSON dependency patch also adds a bounded advisory regression. At that preparation snapshot no fuzz engine, nightly or candidate fuzz dependency had been installed/resolved, and no ASan/coverage result was claimed. The 2026-12-10 results above supersede that installation status. Full Phase 1 acceptance stays open. Current actual check/publication results belong in PROJECT_STATUS.md.
 
 Updated 2026-12-06. **Internal functional prototype; full Phase 1 acceptance is open.** No system/game diagnostic cause has been established. The owner's architecture approval is recorded separately from measured capability results.
 

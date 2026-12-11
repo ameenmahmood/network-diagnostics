@@ -14,6 +14,18 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 
 
 class FuzzPreparation(unittest.TestCase):
+    def test_tooling_inventory_matches_both_independent_lock_snapshots(self):
+        inventory = json.loads((REPOSITORY / "docs/fuzz-dependency-inventory.json").read_text(encoding="utf-8"))
+        for environment, filename in (("cargo-fuzz", "cargo-fuzz.Cargo.lock.in"),
+                                      ("targets", "targets.Cargo.lock.in")):
+            lock = tomllib.loads((REPOSITORY / "tools/fuzz_templates" / filename).read_text(encoding="utf-8"))
+            expected = {(p["name"], p["version"]): p["checksum"]
+                        for p in lock["package"] if p.get("source")}
+            actual = {(p["name"], p["version"]): p["checksum_sha256"]
+                      for p in inventory["environments"][environment]}
+            self.assertEqual(actual, expected)
+            self.assertTrue(all(p["license"] for p in inventory["environments"][environment]))
+
     def test_source_and_onedrive_destinations_refused_before_creation(self):
         for parent in (REPOSITORY / "forbidden-fuzz-preparation",
                        Path(tempfile.gettempdir()) / "OneDrive" / "forbidden-fuzz-preparation"):
@@ -32,7 +44,8 @@ class FuzzPreparation(unittest.TestCase):
             self.assertEqual(value["dependencies"]["libfuzzer-sys"], "=0.4.13")
             self.assertEqual(Path(value["dependencies"]["diagnostic-core"]["path"]),
                              REPOSITORY / "crates/diagnostic-core")
-            self.assertFalse((root / "Cargo.lock").exists())
+            self.assertEqual((root / "Cargo.lock").read_bytes(),
+                             (REPOSITORY / "tools/fuzz_templates/targets.Cargo.lock.in").read_bytes())
             self.assertFalse((root / "rust-toolchain.toml").exists())
         self.assertEqual((REPOSITORY / "Cargo.lock").read_bytes(), before)
 
@@ -51,6 +64,7 @@ class FuzzPreparation(unittest.TestCase):
             metadata = json.loads((root / "preparation.json").read_text(encoding="utf-8"))
             self.assertEqual(metadata["status"], "prepared_not_built_or_fuzzed")
             self.assertEqual(metadata["oracle_sha256"], hashlib.sha256((root / "fuzz_oracles.rs").read_bytes()).hexdigest())
+            self.assertEqual(metadata["lock_sha256"], hashlib.sha256((root / "Cargo.lock").read_bytes()).hexdigest())
             for target in ("recording_parse", "recording_replay"):
                 self.assertEqual(len(list((root / "corpus" / target).iterdir())), 6)
                 self.assertEqual((root / "corpus" / target / "empty").read_bytes(), b"")

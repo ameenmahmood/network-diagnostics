@@ -1,6 +1,8 @@
 # Bounded offline recording replay
 
-Prepared 2026-12-09: [engine-neutral parse/replay fuzz oracles](FUZZING.md) and synthetic seed/size/reader/privacy contracts run under stable Rust. Campaign cap is 1 MiB; it does not replace the product parser limit. Thin engine adapters are inactive templates and have not been linked, sanitized or coverage-fuzzed.
+Validated narrowly on 2026-12-10: the [two isolated ASan/coverage smoke targets](FUZZING.md) each reached 10,000 executions with no observed finding. Their linked adapters are now exercised; broader input coverage, maximal budgets and full Phase 1 gates remain open. No shipping format or parser change participates in this extension.
+
+Prepared 2026-12-09: [engine-neutral parse/replay fuzz oracles](FUZZING.md) and synthetic seed/size/reader/privacy contracts run under stable Rust. Campaign cap is 1 MiB; it does not replace the product parser limit. The thin adapters were unbuilt templates at that preparation snapshot; the separate 2026-12-10 build/smoke result is recorded above.
 
 Implemented in internal 0.1.2 within Phase 1. `replay --input PATH` loads an existing v1 JSON export, validates it and prints deterministic JSON summaries. This is an in-memory import into offline analysis: it does not add sessions to history, write a recording catalog, start collectors, resolve addresses, execute embedded text or modify the input/runtime database. Persisted library import is deferred.
 
