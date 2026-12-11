@@ -2,6 +2,8 @@
 
 Prepared 2026-12-02. **Historical design baseline, subsequently approved by owner on 2026-12-02.** At report preparation no application code or live collection existed; current implementation/evidence is tracked in PROJECT_STATUS.md and docs/PHASE_1_VALIDATION.md. Current-source documentation review verifies published API/product capabilities, not behavior on this PC. Detailed designs below are engineering recommendations.
 
+Positioning update, 2026-12-10: the owner selected individuals whose work or critical activities depend on extremely reliable internet, including professional esports players as a specialist segment. This supersedes the original broad gamer-first emphasis. The [product requirements](PRODUCT_REQUIREMENTS.md) and [roadmap](../ROADMAP.md) govern current audience priorities; this update adds no technical validation or implementation approval.
+
 Evidence labels used throughout the foundation:
 
 | Label | Meaning |
@@ -37,9 +39,9 @@ See [competitive analysis](COMPETITIVE_ANALYSIS.md) for dated product/pricing/li
 
 ## 5. Commercial differentiation
 
-Test the value of a single timeline that connects network, system and frame symptoms, explains contradictory evidence, refuses unsupported diagnoses, and guides a repeatable verification test without changing the PC automatically. Offer novice explanations with inspectable technical evidence. Offline use and no mandatory account reduce friction. This is a product hypothesis, not a defensible moat yet.
+Test the value of dependable local recording and a single timeline that connects network reliability symptoms with system evidence and, for supported professional esports workflows, frame symptoms. Explain contradictory evidence, refuse unsupported diagnoses, and guide a repeatable verification test without changing the PC automatically. Prioritize readable redacted incident reports for ISP/support escalation, explicit observation coverage and useful follow-up comparisons. Offer novice explanations with inspectable technical evidence. Offline use and no mandatory account reduce friction. This is a product hypothesis, not a defensible moat yet. It does not promise uninterrupted internet or zero packet loss.
 
-Validation proposal: recruit 5–10 consenting users after the internal diagnostic preview; measure how many reach a useful next investigation, time saved against their usual tools, false accusations, clarity and willingness to pay. Do not choose subscriptions before evidence of recurring value. Never claim to improve FPS merely by installing a monitor.
+Validation proposal: recruit 5–10 consenting users after the internal diagnostic preview, covering individuals with demanding internet reliability needs and professional esports players, with results separated by segment. Measure useful next investigations, time saved against their usual tools, missed incidents, false accusations/alerts, report clarity, workload impact, support effort, use frequency and willingness to pay. This is customer discovery, not representative diagnostic-accuracy evidence. Do not choose subscriptions before evidence of recurring value. Never claim to improve FPS merely by installing a monitor or infer application packet loss from ICMP timeouts.
 
 ## 6. Detectable causes and limitations
 
@@ -124,7 +126,7 @@ Test specific game/anti-cheat/OS/PresentMon versions with consent in Phase 3. On
 
 Internal N1: trustworthy route-aware network observations, clocks, quality, bounded sessions and export. N2: synchronized CPU/memory/storage/process/events plus measured overhead. D1: manual markers, recorder, deterministic cross-domain rules and useful inconclusive reports. G1: safe gaming/frame capability prototype. Desktop preview: session history, synchronized bounded charts, beginner/advanced explanations, retention/redaction/comparison. Public Windows MVP follows safety, compatibility, accuracy and release review.
 
-This ordering preserves the owner's gaming objective while avoiding a giant first implementation. Frame timing can remain conditional by game; unsupported GPU/thermal data must never be a hidden release dependency.
+This staging supports the owner's internet reliability objective while keeping professional esports as a specialist workflow. General reliability recording, diagnosis and reports must be useful without game/frame data. Frame timing remains conditional by supported game; unsupported GPU/thermal data must never be a hidden release dependency. The current Phase 1 scope and later-phase approval boundaries remain unchanged.
 
 ## 20. Measurable acceptance
 

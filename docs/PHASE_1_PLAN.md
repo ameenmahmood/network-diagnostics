@@ -1,6 +1,8 @@
 # Phase 1 implementation plan for review
 
-**Approved and in progress, 2026-12-02.** Scope: a Windows standard-user CLI that collects route-aware, independently scheduled network observations and exports trustworthy sessions. The first functional slice is implemented. [Actual acceptance evidence and remaining gates](PHASE_1_VALIDATION.md) distinguish completion from unverified work. This is an internal proof of concept, not the final gaming diagnostic MVP.
+**Approved and in progress, 2026-12-02.** Scope: a Windows standard-user CLI that collects route-aware, independently scheduled network observations and exports trustworthy sessions. The first functional slice is implemented. [Actual acceptance evidence and remaining gates](PHASE_1_VALIDATION.md) distinguish completion from unverified work. This is an internal proof of concept, not the final internet reliability diagnostic MVP.
+
+Owner positioning update, 2026-12-10: the primary audience is individuals whose work or critical activities require extremely reliable internet, with professional esports players as a specialist segment. Phase 1's measurement integrity, explicit gaps and reproducible reports support that direction. Its approved implementation scope, sampling limits and open acceptance gates remain unchanged; this update implements no alerts, continuous monitoring, application packet-loss measurement or reliability guarantee. See [current requirements](PRODUCT_REQUIREMENTS.md).
 
 ## Deliverable and scope
 

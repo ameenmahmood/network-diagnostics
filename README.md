@@ -1,12 +1,16 @@
 # Network Diagnostic
 
-A planned local-first Windows application that investigates network and gaming performance problems using synchronized observations, explainable diagnostic rules, and repeatable follow-up tests.
+A planned local-first Windows application that investigates internet reliability problems for individuals whose work or critical activities depend on a dependable connection. Professional esports players are a specialist target segment. It will use synchronized observations, explainable diagnostic rules, and repeatable follow-up tests.
 
 **Status: architecture approved; Phase 1 Windows network CLI implemented as an internal prototype.** It supports native discovery, explicit low-rate IPv4/IPv6 ICMP sessions, timing/quality flags, statistics, local SQLite sessions and redacted JSON/CSV exports. Phase 1 acceptance/compatibility/soak gates remain open. There is no desktop app, installer, synchronized system/game telemetry or root-cause engine yet.
 
 Start with the [feasibility and architecture report](docs/FEASIBILITY_REPORT.md), [architecture](ARCHITECTURE.md), and [Phase 1 implementation plan](docs/PHASE_1_PLAN.md). The report addresses all 26 requested initial review topics.
 
 ## Product objective
+
+Owner-selected target market, 2026-12-10: individuals for whom connection interruptions, packet loss, or unstable latency have serious consequences, including professional esports players. Broad consumer gaming is not the primary market. See [audiences and requirements](docs/PRODUCT_REQUIREMENTS.md).
+
+Product promise: understand connection reliability, investigate failures, and verify whether changes helped. Prioritize trustworthy recording, explicit collection gaps, incident evidence and redacted reports for an ISP or support provider. Planned longer-duration recording, alerts and before/after comparisons need their own implementation and validation; they are not current capabilities. Application-specific packet loss requires suitable direct evidence; ping timeouts alone do not establish it. The product cannot guarantee uninterrupted internet or zero packet loss.
 
 Explain what happened, its likely fault domain, the evidence and counterevidence, uncertainty, and a targeted way to investigate or verify improvement. A latency graph alone is insufficient. Missing evidence must produce an inconclusive result where appropriate.
 

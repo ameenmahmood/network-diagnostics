@@ -2,6 +2,18 @@
 
 Status: strategy accepted; first network model/core/storage/coordinator tests and explicit native loopback checks now pass. A 30-minute live run was approved; current results and unmet gates are tracked in PHASE_1_VALIDATION.md. No cross-domain diagnostic accuracy, game or long-duration performance guarantee is claimed.
 
+## Audience-specific acceptance
+
+Owner-selected audience, 2026-12-10: individuals whose work or critical activities depend on extremely reliable internet, with professional esports players as a specialist segment. The following are planned validation requirements, not completed tests or expanded Phase 1 collection authorization.
+
+For reliability workflows, test important-work sessions with brief/intermittent symptoms, differing destination behavior, route changes, collector pauses and missing observations. Reports must declare targets, methods, sampling resolution, exposure windows and coverage; distinguish a timeout from application packet loss and a collection gap from a connection outage. Do not extrapolate observed coverage to unobserved time or promise zero loss, service availability or a confirmed failing provider without supporting evidence. Any application-specific loss/availability claim needs a suitable direct source or separately reviewed controlled endpoint test.
+
+Before planned local alerts or longer-duration modes ship, validate detection delay, missed eligible incidents, false alerts per declared observation window, collector-health warnings, bounded retention and shutdown/recovery. Shorter incidents than the collection resolution may be unobserved. Task-specific thresholds need explicit units/denominators and validation; no universal professional-grade threshold is assumed. Compare critical-workload behavior with agent-only and agent-plus-UI monitoring, and report conditions and uncertainty.
+
+For professional esports, separately validate supported game/OS/anti-cheat/frame-source combinations and workload impact. Unavailable frame collection must leave general internet reliability workflows usable. A successful local test does not establish permission or compatibility for a tournament environment.
+
+After the diagnostic preview, a proposed 5–10-person consenting discovery pilot should include both segments and report results separately: useful next investigations, time saved, missed incidents, false accusations/alerts, report clarity, workload impact, support effort and willingness to pay. This is not a representative accuracy study. Follow-up comparisons must preserve measurement method and comparable exposure rather than treating absence of a rare event in a short recording as proof of repair. See [product requirements](PRODUCT_REQUIREMENTS.md).
+
 ## Test layers and evidence
 
 | Layer | Examples | What it can establish |
