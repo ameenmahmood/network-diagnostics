@@ -1,5 +1,13 @@
 # Synthetic recovery and recording corpus v1
 
+## Standalone snapshot restoration rehearsals
+
+Two portable tests copy a published safety snapshot into a newly allocated temporary directory as its sole database file. The migration case pins a read transaction before writing five timestamped observations and a session-end event. The legacy main file retains its previous bytes and a separate reader cannot see the new session until its snapshot ends. The migrated source emits a version 1 backup that contains the committed WAL data. The legacy rebuild case copies the pre-compaction version 2 snapshot, checks its custom retention and quota policy, and verifies that the restored history excludes a session added after backup creation. [SQLite backup API](https://sqlite.org/backup.html), [SQLite WAL](https://sqlite.org/wal.html).
+
+Each restored database passes the product storage check, full SQLite integrity and foreign-key checks. The tests compare the restored redacted JSON byte for byte with the source export recorded before backup. They load that export through the strict recording parser and verify all five RTTs and completed coverage. Unredacted fields remain present in the database and absent from the redacted export. The restored version 1 database can migrate through a normal writer open. Both copies accept an independent session that persists through reopening, while the original database and published snapshot retain their bytes. This evidence covers these small synthetic snapshots. Recovery from physical damage and replacement of an existing runtime remain separate validation tasks. [SQLite integrity checks](https://sqlite.org/pragma.html#pragma_integrity_check).
+
+## Prior recovery and fuzz evidence
+
 Added 2026-12-10: the [bounded recording ASan/coverage smoke](FUZZING.md) passes 20,000 total engine executions. It sends no probes and uses no database or real recording. This is separate from the original deterministic corpus below and provides no power-loss/restoration evidence.
 
 Prepared 2026-12-09: [coverage-guided fuzzing target/tooling review](FUZZING.md) adds stable oracle checks and external file-only preparation. No engine run, broad fuzzing, native fault or recovery gate is closed by that preparation.

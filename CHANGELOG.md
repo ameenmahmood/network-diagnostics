@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — synthetic backup restoration
+
+- Rehearse restoring the migration and compaction safety snapshots in fresh synthetic stores. Verify committed WAL data, history, storage policy, redacted exports, SQLite integrity, foreign keys and independent writes after reopening.
+
 ## Unreleased — 2026-12-10
 
 - Complete the authorized isolated nightly/cargo-fuzz setup and two bounded ASan recording smoke runs: 10,000 executions each, coverage feedback, zero observed findings/artifacts. Preserve raw logs/corpora outside Git/OneDrive; this does not close broad fuzzing or Phase 1 acceptance.

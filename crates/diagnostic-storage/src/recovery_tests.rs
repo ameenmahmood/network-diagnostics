@@ -209,6 +209,212 @@ fn integrity(store: &Store) {
         0
     );
 }
+
+fn write_restore_fixture(store: &mut Store) {
+    store.create_session(&header(), 2).unwrap();
+    let mut samples = rows(0, 5);
+    for (index, sample) in samples.iter_mut().enumerate() {
+        sample.api_rtt_ms = Some(10.0 * (index + 1) as f64);
+        sample.reason = Some("synthetic-restore-private".into());
+    }
+    store.write_batch(SESSION, &samples).unwrap();
+    store
+        .event(
+            SESSION,
+            5_000_000_000,
+            "session_end",
+            &serde_json::json!({
+                "stop_reason": "duration",
+                "stop_horizon_ns": 5_000_000_000u64,
+                "actual_end_ns": 5_000_000_000u64,
+                "expected_slots_per_target": 5,
+                "missing_due_slots": 0,
+                "coverage_complete": true,
+            }),
+        )
+        .unwrap();
+    store.finish(SESSION, "completed").unwrap();
+}
+
+fn redacted_restore_export(store: &Store) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    store.export_json(SESSION, &mut bytes, false).unwrap();
+    bytes
+}
+
+fn verify_restored_copy(
+    source: &Fixture,
+    kind: &str,
+    version: u32,
+    expected: &[u8],
+    policy: diagnostic_model::StoragePolicy,
+) {
+    let inventory = backup_inventory_at(&source.path).unwrap();
+    let prefix = format!("{kind}-");
+    let matches: Vec<_> = inventory
+        .entries
+        .iter()
+        .filter(|entry| {
+            entry
+                .id
+                .as_deref()
+                .is_some_and(|id| id.starts_with(&prefix))
+        })
+        .collect();
+    assert_eq!(matches.len(), 1);
+    let entry = matches[0];
+    assert_eq!(entry.validation, BackupValidation::Managed);
+    assert_eq!(entry.inspection.schema_version, Some(version));
+    let id = entry.id.as_ref().unwrap();
+    let snapshot_path = source.root.join(format!("sessions.sqlite.pre-{id}.sqlite"));
+    let snapshot_bytes = std::fs::read(&snapshot_path).unwrap();
+    let source_bytes = std::fs::read(&source.path).unwrap();
+
+    let restore = Fixture::new();
+    // Copy only the published snapshot into an independently allocated runtime.
+    let mut destination = std::fs::File::create_new(&restore.path).unwrap();
+    destination.write_all(&snapshot_bytes).unwrap();
+    drop(destination);
+    assert_eq!(std::fs::read_dir(&restore.root).unwrap().count(), 1);
+    assert_eq!(check_database(&restore.path).status, CheckStatus::Passed);
+    let reader = Store::open_readonly(&restore.path).unwrap();
+    integrity(&reader);
+    let status = reader.storage_status(NOW).unwrap();
+    assert_eq!(status.database_schema_version, version);
+    assert!(!status.incremental_reclamation);
+    assert_eq!(reader.policy().unwrap(), policy);
+    assert_eq!(
+        reader.history().unwrap(),
+        vec![
+            (SESSION.into(), "completed".into(), 2),
+            ("legacy".into(), "completed".into(), 1)
+        ]
+    );
+    let actual = redacted_restore_export(&reader);
+    assert!(actual == expected, "restored redacted export changed");
+    assert_eq!(
+        reader.header(SESSION).unwrap().config.targets,
+        header().config.targets
+    );
+    let stored = reader.observations(SESSION, "t0").unwrap();
+    assert_eq!(stored.len(), 5);
+    assert!(
+        stored
+            .iter()
+            .all(|row| row.reason.as_deref() == Some("synthetic-restore-private"))
+    );
+    let recording = diagnostic_model::recording::Recording::from_reader(actual.as_slice()).unwrap();
+    assert_eq!(recording.event_count(), 1);
+    assert!(recording.end().unwrap().coverage_complete);
+    assert_eq!(
+        recording
+            .observations()
+            .iter()
+            .map(|row| row.api_rtt_ms)
+            .collect::<Vec<_>>(),
+        vec![Some(10.0), Some(20.0), Some(30.0), Some(40.0), Some(50.0)]
+    );
+    let text = std::str::from_utf8(&actual).unwrap();
+    assert!(!text.contains("synthetic-restore-private") && !text.contains("192.0.2.1"));
+    drop(reader);
+    assert!(std::fs::read(&restore.path).unwrap() == snapshot_bytes);
+
+    // The restored v1 copy migrates through the normal writer open. Both
+    // restored versions then accept independent writes and reopen cleanly.
+    let writer = Store::open(&restore.path).unwrap();
+    assert_eq!(
+        writer.storage_status(NOW).unwrap().database_schema_version,
+        2
+    );
+    assert_eq!(writer.policy().unwrap(), policy);
+    assert!(
+        redacted_restore_export(&writer) == expected,
+        "migration changed the restored export"
+    );
+    let mut extra = header();
+    extra.session_id = "restore-only".into();
+    writer.create_session(&extra, 4).unwrap();
+    writer.finish(&extra.session_id, "completed").unwrap();
+    drop(writer);
+    let reader = Store::open_readonly(&restore.path).unwrap();
+    assert!(reader.exists(&extra.session_id).unwrap());
+    integrity(&reader);
+    assert!(std::fs::read(snapshot_path).unwrap() == snapshot_bytes);
+    assert!(std::fs::read(&source.path).unwrap() == source_bytes);
+}
+
+#[test]
+fn migration_backup_restores_committed_wal_data_into_an_independent_store() {
+    let source = Fixture::new();
+    source.legacy();
+    let connection = Connection::open(&source.path).unwrap();
+    connection
+        .execute_batch("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;")
+        .unwrap();
+    // Pin the pre-write reader so finish() cannot checkpoint the new data.
+    let pinned = Store::open_readonly(&source.path).unwrap();
+    let read_transaction = pinned.connection.unchecked_transaction().unwrap();
+    assert!(!pinned.exists(SESSION).unwrap());
+    let main_before = std::fs::read(&source.path).unwrap();
+    let mut legacy = Store {
+        connection,
+        path: Some(source.path.clone()),
+        space_probe: None,
+    };
+    write_restore_fixture(&mut legacy);
+    let expected = redacted_restore_export(&legacy);
+    assert!(std::fs::read(&source.path).unwrap() == main_before);
+    assert!(!pinned.exists(SESSION).unwrap());
+    assert!(
+        std::fs::metadata(source.root.join("sessions.sqlite-wal"))
+            .unwrap()
+            .len()
+            > 32
+    );
+    let migrated = Store::open(&source.path).unwrap();
+    assert_eq!(
+        migrated
+            .storage_status(NOW)
+            .unwrap()
+            .database_schema_version,
+        2
+    );
+    drop(migrated);
+    drop(read_transaction);
+    drop(pinned);
+    drop(legacy);
+    verify_restored_copy(
+        &source,
+        "v2",
+        1,
+        &expected,
+        diagnostic_model::StoragePolicy::default(),
+    );
+}
+
+#[test]
+fn compaction_backup_restores_custom_policy_and_pre_rebuild_data() {
+    let source = Fixture::new();
+    source.legacy();
+    let mut writer = Store::open(&source.path).unwrap();
+    let policy = diagnostic_model::StoragePolicy {
+        retention_days: 3,
+        max_storage_mib: 16,
+    };
+    writer.configure_policy(policy).unwrap();
+    write_restore_fixture(&mut writer);
+    assert!(!writer.storage_status(NOW).unwrap().incremental_reclamation);
+    let expected = redacted_restore_export(&writer);
+    writer.compact_legacy().unwrap();
+    assert!(writer.storage_status(NOW).unwrap().incremental_reclamation);
+    let mut later = header();
+    later.session_id = "after-compaction".into();
+    writer.create_session(&later, 3).unwrap();
+    writer.finish(&later.session_id, "completed").unwrap();
+    drop(writer);
+    verify_restored_copy(&source, "compact", 2, &expected, policy);
+}
+
 #[test]
 fn process_termination_preserves_committed_wal_and_rolls_back_partial_store_batch() {
     for (case, stage) in [
