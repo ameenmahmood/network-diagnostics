@@ -1,5 +1,7 @@
 # Phase 1 implementation and acceptance evidence
 
+The CLI summary coverage regression extends N5. It exercises a partial window with zero reported missing slots, a full planned window with missing slots, legacy data without an end record and malformed or duplicate terminal records. It tests the locally stored metadata display, including suppression of invalid stored text. Offline replay independently reconciles observations and skipped ranges.
+
 The [offline runtime rollback rehearsal](RECOVERY_CORPUS.md#offline-runtime-cutover-and-rollback-rehearsal) extends N9 evidence through the CLI. It covers staging rejection, writer exclusion, the missing-database interval, redacted export and replay, and restoration of a newer WAL session on rollback. The runtime is synthetic and offline. Interrupted moves and physical storage failures remain open.
 
 [Synthetic backup restoration rehearsals](RECOVERY_CORPUS.md#standalone-snapshot-restoration-rehearsals) cover one migration snapshot with committed WAL data and one pre-compaction snapshot with a custom policy. Both restored copies pass integrity and foreign-key checks, preserve history and redacted exports, and support independent writes. This extends N9 durability evidence. Physical storage failure and recovery of a live runtime remain open.

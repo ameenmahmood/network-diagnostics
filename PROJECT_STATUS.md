@@ -1,6 +1,14 @@
 # Project status and handoff
 
-## Target market and documentation update
+## Summary coverage for reliability sessions
+
+Updated 2026-12-12. The reliability-first positioning is on main through [PR #15](https://github.com/ameenmahmood/network-diagnostics/pull/15). The branch `codex/clarify-summary-coverage` starts from `870a580ade4ff2c4cc49837dc43707645a056d3a`, the positioning merge. [Baseline Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/48710269982), [baseline documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/48710269875).
+
+Phase 1 `summary` now reports the stored scheduler window and planned duration alongside expected and missing due slots. The CLI, storage and recording model share a typed window check where their validation overlaps. The local summary checks one bounded final record and labels invalid or absent metadata as unknown. Replay retains independent slot reconciliation against observations and skipped ranges. The CLI regression also verifies that valid observations remain visible when coverage is unknown and that invalid stored text is omitted.
+
+Local verification passed 99 ordinary Rust tests, 16 helper tests, both native loopback checks, strict Clippy, formatting, the release build, documentation and the three lockfile audits against 1,641 advisories at `9af89d8dc6de67777f9d58b78106c8add835ea2b`. Publication and final CI are tracked on the branch PR. Future Phase 1 work includes native route validation and longer-run evidence under their existing review gates.
+
+## Prior positioning handoff
 
 Updated 2026-12-10. The owner selected individuals whose work or critical activities depend on extremely reliable internet, with professional esports players as a specialist segment, superseding broad gamer-first positioning. The intended value is to understand reliability, investigate failures and verify measured improvement. Dependable recording, explicit coverage, incident evidence, redacted support/ISP reports and follow-up comparisons lead the plan. Alerts/background modes remain planned; ICMP timeouts do not establish application packet loss, and zero-loss/uninterrupted-service guarantees are not promised.
 

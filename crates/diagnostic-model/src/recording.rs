@@ -367,20 +367,9 @@ impl Recording {
             }
         }
         if let Some(end) = &self.end {
+            end.validate_window(duration, interval, self.config.target_count)?;
             require(
-                end.stop_horizon_ns <= duration
-                    && end.actual_end_ns >= end.stop_horizon_ns
-                    && end.actual_end_ns <= MAX_ELAPSED_NS,
-                "invalid end window",
-            )?;
-            require(
-                end.stop_reason != "duration" || end.stop_horizon_ns == duration,
-                "duration stop has partial horizon",
-            )?;
-            require(
-                end.expected_slots_per_target == end.stop_horizon_ns.div_ceil(interval)
-                    && end.missing_due_slots == total_gaps
-                    && end.coverage_complete == (total_gaps == 0),
+                end.missing_due_slots == total_gaps,
                 "inconsistent end coverage",
             )?;
             require(

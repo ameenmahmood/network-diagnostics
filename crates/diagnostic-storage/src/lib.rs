@@ -342,6 +342,38 @@ impl Store {
         let value:Option<String>=self.connection.query_row("SELECT json FROM events WHERE session_id=?1 AND kind='session_end' ORDER BY id DESC LIMIT 1",[session],|row|row.get(0)).optional()?;
         Ok(value.map(|text| serde_json::from_str(&text)).transpose()?)
     }
+    /// Read one bounded terminal record without including stored text in errors.
+    pub fn recorded_end_coverage(
+        &self,
+        session: &str,
+    ) -> Result<Option<diagnostic_model::recording::EndCoverage>> {
+        use diagnostic_model::recording::{EndCoverage, MAX_EVENT_BYTES};
+        let invalid = || StorageError::Invalid("invalid final coverage record".into());
+        let mut statement = self.connection.prepare(
+            "SELECT sessions.state, events.monotonic_ns,
+                    CASE WHEN length(CAST(events.json AS BLOB)) <= ?2 THEN events.json END
+             FROM events JOIN sessions ON sessions.id = events.session_id
+             WHERE events.session_id = ?1 AND events.kind = 'session_end' LIMIT 2",
+        )?;
+        let mut rows = statement.query(params![session, MAX_EVENT_BYTES as i64])?;
+        let Some(row) = rows.next()? else {
+            return Ok(None);
+        };
+        let state: String = row.get(0)?;
+        let timestamp: i64 = row.get(1)?;
+        let data: Option<String> = row.get(2)?;
+        if rows.next()?.is_some() || !matches!(state.as_str(), "completed" | "interrupted") {
+            return Err(invalid());
+        }
+        let end: EndCoverage =
+            serde_json::from_str(data.as_deref().ok_or_else(invalid)?).map_err(|_| invalid())?;
+        if u64::try_from(timestamp).ok() != Some(end.actual_end_ns)
+            || (state == "completed" && !end.coverage_complete)
+        {
+            return Err(invalid());
+        }
+        Ok(Some(end))
+    }
     pub fn observations(&self, session: &str, target: &str) -> Result<Vec<ProbeObservation>> {
         let mut statement = self.connection.prepare("SELECT json FROM observations WHERE session_id=?1 AND target_id=?2 ORDER BY segment,epoch,sequence LIMIT 86401")?;
         let mut result = Vec::new();

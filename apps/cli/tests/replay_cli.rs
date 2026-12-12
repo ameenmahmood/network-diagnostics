@@ -130,6 +130,113 @@ fn policy_days(root: &Path) -> Value {
 }
 
 #[test]
+fn summary_distinguishes_short_windows_missing_slots_and_unknown_coverage() {
+    let fixture = Fixture::new();
+    let seed = fixture.store();
+    let mut header = seed.header("synthetic-source").unwrap();
+    let active = fixture.root.join("summary-runtime");
+    let mut store = Store::open(&active.join("NetworkDiagnostic/data").join(DB)).unwrap();
+    let sample = seed
+        .observations("synthetic-source", "t0")
+        .unwrap()
+        .remove(0);
+    let short = json!({
+        "stop_reason": "user_stop", "stop_horizon_ns": 2_250_000_000u64,
+        "actual_end_ns": 2_300_000_000u64, "expected_slots_per_target": 3,
+        "missing_due_slots": 0, "coverage_complete": true
+    });
+    let gaps = json!({
+        "stop_reason": "duration", "stop_horizon_ns": 5_000_000_000u64,
+        "actual_end_ns": 5_100_000_000u64, "expected_slots_per_target": 5,
+        "missing_due_slots": 2, "coverage_complete": false
+    });
+    let mut bad_reason = short.clone();
+    bad_reason["stop_reason"] = json!("synthetic-private-canary");
+    let mut bad_count = short.clone();
+    bad_count["expected_slots_per_target"] = json!(2);
+    let mut bad_shape = short.clone();
+    bad_shape["missing_due_slots"] = json!("synthetic-private-canary");
+    for (id, state, ends, expected) in [
+        (
+            "short",
+            "completed",
+            vec![&short],
+            "partial (recorded=2.25s, planned=5s, stop=user_stop). Expected due slots per target=3. Missing due slots (all targets)=0.",
+        ),
+        (
+            "gaps",
+            "interrupted",
+            vec![&gaps],
+            "full (recorded=5s, planned=5s, stop=duration). Expected due slots per target=5. Missing due slots (all targets)=2.",
+        ),
+        (
+            "legacy",
+            "completed",
+            vec![],
+            "unknown (no final coverage record)",
+        ),
+        (
+            "duplicate",
+            "completed",
+            vec![&short, &short],
+            "unknown (invalid final coverage record)",
+        ),
+        (
+            "bad-reason",
+            "completed",
+            vec![&bad_reason],
+            "unknown (invalid final coverage record)",
+        ),
+        (
+            "bad-count",
+            "completed",
+            vec![&bad_count],
+            "unknown (invalid final coverage record)",
+        ),
+        (
+            "bad-shape",
+            "completed",
+            vec![&bad_shape],
+            "unknown (invalid final coverage record)",
+        ),
+        (
+            "premature",
+            "running",
+            vec![&short],
+            "unknown (invalid final coverage record)",
+        ),
+    ] {
+        header.session_id = id.into();
+        store.create_session(&header, 1).unwrap();
+        store
+            .write_batch(id, std::slice::from_ref(&sample))
+            .unwrap();
+        for end in ends {
+            store
+                .event(
+                    id,
+                    end["actual_end_ns"].as_u64().unwrap(),
+                    "session_end",
+                    end,
+                )
+                .unwrap();
+        }
+        if state != "running" {
+            store.finish(id, state).unwrap();
+        }
+        let bytes = cli_ok(cli(&active).args(["summary", id]).output().unwrap());
+        let report = std::str::from_utf8(&bytes).unwrap();
+        assert!(
+            report.contains(expected),
+            "unexpected coverage for {id}: {report}"
+        );
+        assert!(!report.contains("synthetic-private-canary"));
+        assert!(report.contains("replies=1"));
+        assert!(report.contains("ICMP timeouts alone do not establish application packet loss"));
+    }
+}
+
+#[test]
 #[ignore = "owned child for the synthetic runtime rollback rehearsal"]
 fn runtime_rehearsal_wal_child() {
     let root = PathBuf::from(std::env::var_os("ND_REHEARSAL_ROOT").unwrap())
