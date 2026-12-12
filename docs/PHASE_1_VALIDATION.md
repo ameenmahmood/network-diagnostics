@@ -1,5 +1,7 @@
 # Phase 1 implementation and acceptance evidence
 
+Replay sampling and per-target coverage extend N5 and N10. A synthetic three-target case covers partial exposure, a target with only recorded gaps, an unavailable target and expected counts that become null without the terminal record. The dense four-target fixture checks that all 16,384 observations reconcile without increasing the number of target rows. See [replay report fields](RECORDING_REPLAY.md#sampling-and-per-target-coverage).
+
 The CLI summary coverage regression extends N5. It exercises a partial window with zero reported missing slots, a full planned window with missing slots, legacy data without an end record and malformed or duplicate terminal records. It tests the locally stored metadata display, including suppression of invalid stored text. Offline replay independently reconciles observations and skipped ranges.
 
 The [offline runtime rollback rehearsal](RECOVERY_CORPUS.md#offline-runtime-cutover-and-rollback-rehearsal) extends N9 evidence through the CLI. It covers staging rejection, writer exclusion, the missing-database interval, redacted export and replay, and restoration of a newer WAL session on rollback. The runtime is synthetic and offline. Interrupted moves and physical storage failures remain open.

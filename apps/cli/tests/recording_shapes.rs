@@ -22,6 +22,14 @@ fn maximum_paths_and_events_preserve_metrics_gaps_and_permutation_invariance() {
     assert_eq!(report.observation_count, recording_shape::ROWS);
     assert_eq!(report.recorded_event_count, recording_shape::EVENTS);
     assert_eq!(report.groups.len(), recording_shape::GROUPS);
+    assert_eq!(report.target_coverage.len(), 4);
+    for (index, target) in report.target_coverage.iter().enumerate() {
+        assert_eq!(target.target_id, format!("t{index}"));
+        assert_eq!(target.expected_due_slots, Some(4096));
+        assert_eq!(target.recorded_observations, 4096);
+        assert_eq!(target.api_submitted_observations, 4096);
+        assert_eq!(target.explicit_gap_slots, 0);
+    }
     assert!(matches!(
         report.coverage,
         Coverage::RecordedWindow {

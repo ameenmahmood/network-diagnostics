@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — replay sampling and coverage
+
+- Replay reports now include planned duration, probe interval, timeout and per-target counts of expected slots, recorded observations, API submissions and explicit gaps. Targets with zero observations appear in coverage, and expected slots are null when final coverage is unknown. The report identifies itself as `icmp-summary-v2`.
+
 ## Unreleased — summary coverage
 
 - Show the recorded and planned scheduler windows, stop reason, expected slots per target and missing slots across all targets in `summary`. Missing or invalid final records show unknown coverage while probe statistics remain available.

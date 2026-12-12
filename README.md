@@ -56,7 +56,7 @@ $nd = Join-Path $env:LOCALAPPDATA 'NetworkDiagnosticDev\target\release\network-d
 
 Data is stored in `%LOCALAPPDATA%\NetworkDiagnostic\data\sessions.sqlite`. Use `summary SESSION_ID` and `export SESSION_ID --output PATH --format json` (or `csv`). Export defaults to redacted data and refuses to overwrite existing files; JSON `--include-sensitive` is an explicit local-save opt-in. Review exports before sharing. See [development guide](docs/DEVELOPMENT.md), [acceptance evidence](docs/PHASE_1_VALIDATION.md) and [storage](docs/STORAGE.md).
 
-`replay --input PATH` validates a bounded JSON export and recomputes statistics offline without creating runtime data or starting probes. It preserves unknown redacted identities and labels source claims separately from replay results. See [recording replay and limits](docs/RECORDING_REPLAY.md).
+`replay --input PATH` validates a bounded JSON export and recomputes statistics offline without creating runtime data or starting probes. The report includes the planned sampling settings and per-target exposure, including targets with no recorded observations. It preserves unknown redacted identities and labels source claims separately from replay results. See [recording replay and limits](docs/RECORDING_REPLAY.md).
 
 Route lookups and probes run on bounded independent workers. Stop/error paths drain active work, and unavailable routes or pending-lookup gaps remain explicit. See [route/shutdown behavior and validation limits](docs/ROUTE_SHUTDOWN.md).
 
