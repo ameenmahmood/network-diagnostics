@@ -6,7 +6,7 @@ Branch `codex/replay-sampling-coverage` starts from clean synchronized main `37a
 
 Replay adds sampling settings and one coverage row per configured target. Expected slot counts remain null without a reconciled window. Observations, API submissions and slots represented by gap events are counted separately. The `icmp-summary-v2` report retains the earlier coverage and group metrics. The CLI regression covers partial recording and target-specific gaps, and the dense fixture covers complete four-target accounting. See [replay report fields](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).
 
-Local verification passed 100 ordinary Rust tests, 16 helper tests, both native loopback tests, strict Clippy, formatting, the release build, 36 Markdown files and three dependency audits against 1,641 advisories at `9af89d8dc6de67777f9d58b78106c8add835ea2b`. Publication and final CI are tracked on the branch PR. Native route and longer-run evidence remain open under the existing Phase 1 review gates.
+Local verification passed 100 ordinary Rust tests, 16 helper tests, both native loopback tests, strict Clippy, formatting, the release build, 36 Markdown files and three dependency audits against 1,641 advisories at `9af89d8dc6de67777f9d58b78106c8add835ea2b`. The reviewed eight-file implementation `e911c61294da36bac64745bcfe1173e4613dcde0` was pushed to the verified public origin. The remote head matched and the working tree was clean. Final CI and merge state are tracked on the branch PR. Native route and longer-run evidence remain open under the existing Phase 1 review gates.
 
 ## Summary coverage for reliability sessions
 
