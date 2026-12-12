@@ -6,7 +6,7 @@ Updated 2026-12-12. The reliability-first positioning is on main through [PR #15
 
 Phase 1 `summary` now reports the stored scheduler window and planned duration alongside expected and missing due slots. The CLI, storage and recording model share a typed window check where their validation overlaps. The local summary checks one bounded final record and labels invalid or absent metadata as unknown. Replay retains independent slot reconciliation against observations and skipped ranges. The CLI regression also verifies that valid observations remain visible when coverage is unknown and that invalid stored text is omitted.
 
-Local verification passed 99 ordinary Rust tests, 16 helper tests, both native loopback checks, strict Clippy, formatting, the release build, documentation and the three lockfile audits against 1,641 advisories at `9af89d8dc6de67777f9d58b78106c8add835ea2b`. Publication and final CI are tracked on the branch PR. Future Phase 1 work includes native route validation and longer-run evidence under their existing review gates.
+Local verification passed 99 ordinary Rust tests, 16 helper tests, both native loopback checks, strict Clippy, formatting, the release build, documentation and the three lockfile audits against 1,641 advisories at `9af89d8dc6de67777f9d58b78106c8add835ea2b`. The reviewed nine-file implementation `778c9d3d449503224ceaab2c139671249a7857e1` was pushed to the verified public origin. The remote head matched and the working tree was clean. Final CI and merge state are tracked on the branch PR. Future Phase 1 work includes native route validation and longer-run evidence under their existing review gates.
 
 ## Prior positioning handoff
 
