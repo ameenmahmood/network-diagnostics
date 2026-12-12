@@ -32,6 +32,44 @@ pub struct EndCoverage {
     pub missing_due_slots: u64,
     pub coverage_complete: bool,
 }
+impl EndCoverage {
+    /// Validate the reported window and slot totals. Replay separately reconciles
+    /// these totals against the observations and skipped ranges.
+    pub fn validate_window(
+        &self,
+        duration_ns: u64,
+        interval_ns: u64,
+        targets: usize,
+    ) -> Result<()> {
+        require(
+            self.stop_horizon_ns <= duration_ns
+                && self.actual_end_ns >= self.stop_horizon_ns
+                && self.actual_end_ns <= MAX_ELAPSED_NS,
+            "invalid end window",
+        )?;
+        require(
+            matches!(
+                self.stop_reason.as_str(),
+                "duration" | "user_stop" | "collector_error"
+            ),
+            "invalid session end",
+        )?;
+        require(
+            self.stop_reason != "duration" || self.stop_horizon_ns == duration_ns,
+            "duration stop has partial horizon",
+        )?;
+        require(
+            interval_ns > 0
+                && self.expected_slots_per_target == self.stop_horizon_ns.div_ceil(interval_ns)
+                && self
+                    .expected_slots_per_target
+                    .checked_mul(targets as u64)
+                    .is_some_and(|total| self.missing_due_slots <= total)
+                && self.coverage_complete == (self.missing_due_slots == 0),
+            "inconsistent end coverage",
+        )
+    }
+}
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Gap {
@@ -156,10 +194,7 @@ impl Event {
             Kind::SessionEnd => {
                 let end: EndCoverage = parse(&self.data)?;
                 require(
-                    matches!(
-                        end.stop_reason.as_str(),
-                        "duration" | "user_stop" | "collector_error"
-                    ) && end.actual_end_ns == self.monotonic_ns,
+                    end.actual_end_ns == self.monotonic_ns,
                     "invalid session end",
                 )?;
                 return Ok((Some(end), None));

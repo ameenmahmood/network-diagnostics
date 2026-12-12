@@ -1,6 +1,6 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use diagnostic_model::{MonitorConfig, StoragePolicy};
-use diagnostic_storage::{BackupPrunePolicy, Store};
+use diagnostic_storage::{BackupPrunePolicy, StorageError, Store};
 use std::{net::IpAddr, path::PathBuf};
 
 #[cfg(windows)]
@@ -327,19 +327,40 @@ fn current_utc_ns() -> AppResult<u64> {
 
 fn summary(store: &Store, session: &str) -> AppResult<()> {
     let header = store.header(session)?;
+    header.config.validate()?;
     println!(
         "Session {session}; provenance={:?}; ICMP API observations only",
         header.provenance
     );
-    if let Some(end) = store.end_metadata(session)? {
-        println!(
-            "Scheduler coverage: missing due slots={}; explicit skipped/unavailable outcomes are reported separately.",
-            end["missing_due_slots"]
-        );
-    } else {
-        println!(
-            "Scheduler coverage: unknown (no final coverage record; legacy data or interrupted collection). Sample counts do not establish full configured duration."
-        );
+    let duration_ns = header.config.duration_seconds * 1_000_000_000;
+    let interval_ns = header.config.interval_ms * 1_000_000;
+    let targets = header.config.targets.len();
+    match store.recorded_end_coverage(session) {
+        Ok(Some(end))
+            if end
+                .validate_window(duration_ns, interval_ns, targets)
+                .is_ok() =>
+        {
+            let window = if end.stop_horizon_ns == duration_ns {
+                "full"
+            } else {
+                "partial"
+            };
+            let recorded = std::time::Duration::from_nanos(end.stop_horizon_ns);
+            let planned = std::time::Duration::from_nanos(duration_ns);
+            println!(
+                "Stored scheduler window: {window} (recorded={recorded:?}, planned={planned:?}, stop={}). Expected due slots per target={}. Missing due slots (all targets)={}.",
+                end.stop_reason, end.expected_slots_per_target, end.missing_due_slots
+            );
+            println!(
+                "Scheduler slot counts describe collection. See probe outcomes below for replies, timeouts and unavailable targets."
+            );
+        }
+        Ok(None) => println!("Scheduler coverage: unknown (no final coverage record)."),
+        Ok(Some(_)) | Err(StorageError::Invalid(_)) => {
+            println!("Scheduler coverage: unknown (invalid final coverage record).");
+        }
+        Err(error) => return Err(error.into()),
     }
     for target in 0..header.config.targets.len() {
         let id = format!("t{target}");
@@ -374,7 +395,7 @@ fn summary(store: &Store, session: &str) -> AppResult<()> {
         }
     }
     println!(
-        "Root cause: inconclusive. ICMP timeouts do not establish game packet loss. System/frame evidence is not collected in this release."
+        "Root cause: inconclusive. ICMP timeouts alone do not establish application packet loss or where a connection problem occurred."
     );
     Ok(())
 }

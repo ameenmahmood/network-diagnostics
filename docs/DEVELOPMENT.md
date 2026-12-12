@@ -56,6 +56,8 @@ Internal 0.1.3 extends the ceiling to route-plus-probe work, closes an invocatio
 
 ## Storage, export and privacy
 
+`summary` displays the stored scheduler window alongside the planned duration and stop reason. An early stop can report zero missing slots within a partial window. A full planned window can still report missing slots. Expected slots are counted per target, and missing slots cover all targets. Missing, oversized, duplicated or inconsistent final records produce unknown coverage. Probe statistics appear separately and ICMP timeouts alone leave the cause and application packet loss inconclusive. For a cross-check against recorded observations and skipped ranges, export the session and use `replay`.
+
 Runtime DB: `%LOCALAPPDATA%\NetworkDiagnostic\data\sessions.sqlite`. An exclusive OS file lock prevents concurrent monitor/configuration/maintenance writers from recovering each other's sessions. Local access uses inherited user-local filesystem permissions, not app-provided encryption. Abandoned Running sessions become Interrupted on the next monitor or maintenance/configuration start under that lock. History/summary/export/status open read-only and do not migrate/recover; summaries/exports use consistent read snapshots.
 
 Defaults: seven-day retention and 512 MiB storage budget. Configure 1–365 days and 16–8192 MiB; settings persist and apply at idle maintenance/startup. One startup step removes at most 256 expired observation/event rows and requests at most 64 reclaimed pages. `purging` sessions resume after restart and cannot be exported as intact. Use additional bounded idle steps when needed:

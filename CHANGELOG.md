@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — summary coverage
+
+- Show the recorded and planned scheduler windows, stop reason, expected slots per target and missing slots across all targets in `summary`. Missing or invalid final records show unknown coverage while probe statistics remain available.
+
 ## Unreleased — target market update, 2026-12-10
 
 - Make individuals with demanding internet reliability needs the primary audience, with professional esports players as a specialist segment. Replace broad gamer-first positioning across project guidance, requirements, roadmap, feasibility, competitive positioning and validation plans.
