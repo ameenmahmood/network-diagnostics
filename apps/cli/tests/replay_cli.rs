@@ -529,6 +529,85 @@ fn replay_separates_paths_and_preserves_legacy_gaps_and_quality_filtering() {
 }
 
 #[test]
+fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    let mut bytes = Vec::new();
+    store
+        .export_json("synthetic-source", &mut bytes, false)
+        .unwrap();
+    let mut source: Value = serde_json::from_slice(&bytes).unwrap();
+    source["header"]["target_count"] = json!(3);
+    source["header"]["timeout_ms"] = json!(500);
+    source["state"] = json!("interrupted");
+    let items = source["observations"].as_array_mut().unwrap();
+    items.truncate(2);
+    let mut unavailable = items[0].clone();
+    unavailable["target_id"] = json!("t2");
+    unavailable["outcome"] = json!("target_unavailable");
+    unavailable["api_rtt_ms"] = Value::Null;
+    unavailable["dispatched_ns"] = Value::Null;
+    unavailable["send_state"] = json!("not_attempted");
+    items.insert(0, unavailable);
+    source["events"] = json!([
+        {"monotonic_ns": 2_000_000_000u64, "kind": "skipped_range", "data": {
+            "target_id": "t2", "first_sequence": 1, "count": 1, "reason": "route_lookup_pending"
+        }},
+        {"monotonic_ns": 2_000_000_000u64, "kind": "skipped_range", "data": {
+            "target_id": "t1", "first_sequence": 0, "count": 2, "reason": "collector_wake_gap"
+        }},
+        {"monotonic_ns": 2_000_000_000u64, "kind": "session_end", "data": {
+            "stop_reason": "user_stop", "stop_horizon_ns": 2_000_000_000u64,
+            "actual_end_ns": 2_000_000_000u64, "expected_slots_per_target": 2,
+            "missing_due_slots": 3, "coverage_complete": false
+        }}
+    ]);
+    let expected_targets = json!([
+        {"target_id": "t0", "expected_due_slots": 2, "recorded_observations": 2,
+         "api_submitted_observations": 2, "explicit_gap_slots": 0},
+        {"target_id": "t1", "expected_due_slots": 2, "recorded_observations": 0,
+         "api_submitted_observations": 0, "explicit_gap_slots": 2},
+        {"target_id": "t2", "expected_due_slots": 2, "recorded_observations": 1,
+         "api_submitted_observations": 0, "explicit_gap_slots": 1}
+    ]);
+    let input = fixture.root.join("target-coverage.json");
+    for has_end in [true, false] {
+        let mut expected = expected_targets.clone();
+        if !has_end {
+            source["events"].as_array_mut().unwrap().pop().unwrap();
+            for target in expected.as_array_mut().unwrap() {
+                target["expected_due_slots"] = Value::Null;
+            }
+        }
+        fs::write(&input, serde_json::to_vec(&source).unwrap()).unwrap();
+        let output = cli_ok(fixture.run(&input));
+        let report: Value = serde_json::from_slice(&output).unwrap();
+        assert_eq!(report["analysis_version"], "icmp-summary-v2");
+        assert_eq!(
+            report["sampling"],
+            json!({"planned_duration_seconds": 5, "interval_ms": 1000, "timeout_ms": 500})
+        );
+        assert_eq!(report["target_coverage"], expected);
+        if has_end {
+            assert_eq!(report["coverage"]["status"], "recorded_window");
+            assert_eq!(report["coverage"]["full_configured_duration"], false);
+            assert_eq!(report["coverage"]["missing_due_slots"], 3);
+        } else {
+            assert_eq!(report["coverage"], json!({"status": "unknown"}));
+        }
+        let text = std::str::from_utf8(&output).unwrap();
+        for source_text in [
+            "synthetic-source",
+            "route_lookup_pending",
+            "collector_wake_gap",
+        ] {
+            assert!(!text.contains(source_text));
+        }
+    }
+    assert!(!fixture.root.join("untouched-runtime").exists());
+}
+
+#[test]
 fn unknown_event_payload_is_redacted_and_hostile_input_creates_no_runtime() {
     let fixture = Fixture::new();
     let store = fixture.store();

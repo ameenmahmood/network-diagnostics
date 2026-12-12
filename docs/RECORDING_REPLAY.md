@@ -43,6 +43,14 @@ Output uses `provenance: replay`; original provenance/state are explicitly repor
 
 The report omits original session IDs, endpoints, route/device details, platform/version strings and free text even for a sensitive input. Default exports now also omit capability-error reasons and replace unknown event kinds/payloads with a generic redacted marker. Older redacted exports containing capability reasons may be rejected; re-export from the local database with the current CLI. Unknown events in sensitive exports remain unsupported until a typed versioned contract is added. Export files themselves can still contain metadata; review before sharing.
 
+## Sampling and per-target coverage
+
+Report version `icmp-summary-v2` adds `sampling` and `target_coverage`. The sampling object gives the configured duration in seconds, interval in milliseconds and timeout in milliseconds. Use `coverage.horizon_ns` for the recorded scheduler window when final coverage is available. The planned duration includes any portion after an early stop.
+
+`target_coverage` contains one row for each configured target, up to four. Rows use session-local IDs such as `t0`. `recorded_observations` includes recorded local outcomes such as unavailable targets. `api_submitted_observations` counts only records marked `api_submitted`. `explicit_gap_slots` counts slots represented by skipped-range events. For a reconciled window, recorded observations plus explicit gaps equal `expected_due_slots` for each target. If the end record is absent, expected slots are null and explicit gaps describe only the gap events present in the input. A target can therefore have zero observations and still have known gaps.
+
+Existing `coverage` and `groups` fields retain their meanings. The input recording format remains v1. Consumers that check the analysis version can accept `icmp-summary-v2` to read the two additional fields. API submission and coverage describe the collector's evidence. Application loss and root cause require further evidence.
+
 ## Verification
 
 The [dense synthetic shape](RESOURCE_MEASUREMENTS.md#v2-maximum-groupevent-shape) additionally checks exact 4,096-group/65,536-event acceptance, one-over-limit and out-of-order rejection, deterministic raw/filtered metrics and privacy on four targets/four clock segments. Its explicit resource measurement is limited to that fixture; it does not close broader fuzzing or performance/soak gates.

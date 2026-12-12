@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Replay sampling and per-target coverage
+
+Branch `codex/replay-sampling-coverage` starts from clean synchronized main `37a3615d0b50eb2508bd7c2e8543fa37e1eaa8da`, the [PR #16](https://github.com/ameenmahmood/network-diagnostics/pull/16) merge. Main passed [Windows, Linux and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49019204155) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49019204160).
+
+Replay adds sampling settings and one coverage row per configured target. Expected slot counts remain null without a reconciled window. Observations, API submissions and slots represented by gap events are counted separately. The `icmp-summary-v2` report retains the earlier coverage and group metrics. The CLI regression covers partial recording and target-specific gaps, and the dense fixture covers complete four-target accounting. See [replay report fields](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).
+
+Local verification passed 100 ordinary Rust tests, 16 helper tests, both native loopback tests, strict Clippy, formatting, the release build, 36 Markdown files and three dependency audits against 1,641 advisories at `9af89d8dc6de67777f9d58b78106c8add835ea2b`. Publication and final CI are tracked on the branch PR. Native route and longer-run evidence remain open under the existing Phase 1 review gates.
+
 ## Summary coverage for reliability sessions
 
 Updated 2026-12-12. The reliability-first positioning is on main through [PR #15](https://github.com/ameenmahmood/network-diagnostics/pull/15). The branch `codex/clarify-summary-coverage` starts from `870a580ade4ff2c4cc49837dc43707645a056d3a`, the positioning merge. [Baseline Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/48710269982), [baseline documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/48710269875).
