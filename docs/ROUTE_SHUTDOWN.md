@@ -25,9 +25,22 @@ Shutdown is cooperative, with no `abort_all` or early freeing of native buffers.
 ## Evidence and limits
 
 - The opt-in Windows CLI discovery test checks `discover --for-target` for both loopback families. It matches the Windows-selected source and route interface to the software loopback adapter using the adapter LUID and the index for that address family. An unspecified next hop yields the explicit on-link result. The test retains only assertions, including that the temporary runtime stays empty. The raw adapter inventory stays out of test logs. [Windows route row contract](https://learn.microsoft.com/en-us/windows/desktop/api/netioapi/ns-netioapi-mib_ipforward_row2), [Windows adapter address fields](https://learn.microsoft.com/en-us/windows/win32/api/iptypes/ns-iptypes-ip_adapter_addresses_lh).
-- On Windows build 26300 with a non-admin token, both CLI loopback routes matched `Find-NetRoute` for selected source, interface index and unspecified next hop. The comparison used local route lookups for the two loopback destinations. External destination selection, split VPN and multi-adapter routing remain separate checks. [Find-NetRoute](https://learn.microsoft.com/en-us/powershell/module/nettcpip/find-netroute?view=windowsserver2025-ps).
+- On Windows build 26300 with a non-admin token, both CLI loopback routes matched `Find-NetRoute` for selected source, interface index and unspecified next hop. On 2026-12-13 the same three fields matched for two non-loopback destinations. Windows selected a default route in both families. See [repeatable comparison](#repeat-a-non-loopback-route-comparison).
 
 - Twelve synthetic destination-result cases cover IPv4/IPv6, Ethernet/Wi-Fi and tunnel selections supplied by the fixture, on-link absence, metrics, source scope, missing source/interface and invalid family/next hop. Other tests exercise index reuse, route loss/recovery and scoped-gateway exclusion. These test processing of supplied OS results, not Windows route ranking or real VPN behavior.
 - Nine actual-coordinator tests use synthetic backends for delayed routing, independent timeouts, denial, route-epoch changes, stop before/after submission, full/disconnected writer queues, post-submission failure and worker panic. Their emitted messages are checked through the strict replay loader where accounting is known. No packets are sent by those tests.
 - Two portable gate tests verify concurrent admission, rejection after close and drain ordering. Native tests cover pending-return interpretation and closed/expired invocation gates without sending traffic.
 - Explicit native loopback and isolated CLI export/replay/crash-recovery checks pass on the development machine. They do not establish external IPv6 timeout behavior, hardware/VPN correctness, actual Ctrl-C console delivery in every host, five-second shutdown under all OS failures, anti-cheat compatibility or observer overhead. Full N1/N2/N8 acceptance remains open.
+
+## Repeat a non-loopback route comparison
+
+Run from the repository root in PowerShell on Windows with the isolated development toolchain.
+
+```powershell
+.\tools\dev.ps1 build --workspace --locked
+.\tools\compare_windows_routes.ps1
+```
+
+The helper compares the CLI's selected source, next hop and interface index with `Find-NetRoute` for `192.0.2.1` and `2001:db8::1`. These reserved documentation addresses are inputs to local route lookups only. The helper sends no probes and prints only the comparison flags and whether the Windows reference selected a default route. [Find-NetRoute](https://learn.microsoft.com/en-us/powershell/module/nettcpip/find-netroute?view=windowsserver2025-ps), [RFC 5737](https://www.rfc-editor.org/rfc/rfc5737.html), [RFC 3849](https://www.rfc-editor.org/rfc/rfc3849.html).
+
+Exit 0 requires two matches. A differing field or unavailable lookup gives exit 1. Unavailable can reflect a lookup error or missing route, so it leaves the family unverified. If the network configuration changed during the comparison, repeat it after routes settle. Agreement verifies the CLI's reporting for those local Windows selections. Multi-adapter selection, split VPN behavior and external IPv6 reachability remain open.
