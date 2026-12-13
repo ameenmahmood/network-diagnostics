@@ -8,6 +8,8 @@ On 2026-12-13, the CLI and `Find-NetRoute` agreed on the source, next hop and in
 
 Local verification passed 100 ordinary Rust tests, three native loopback checks, 16 helper tests, strict Clippy, formatting, documentation and all three lockfile audits against advisory database revision `9af89d8dc6de67777f9d58b78106c8add835ea2b`. The default helper invocation still passes both baseline lookups, and the optional unavailable case returned exit 1 without revealing its input.
 
+The reviewed five-file change `f58aa3a860e0035528814258668ad4ba86625933` was pushed to the verified public origin. The remote head matched and the working tree was clean. Final hosted checks and merge state are tracked on the branch PR.
+
 Alternate IPv6 selection, split VPN and external IPv6 reachability remain open. The observed alternate IPv6 routes on this host are link-local or multicast. Next, cover an existing split-route topology if available, or advance isolated native CLI cancellation evidence within Phase 1.
 
 ## Native non-loopback route comparison
