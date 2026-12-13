@@ -2,7 +2,10 @@
 //! No third-party targets, system configuration changes, or external processes.
 #![cfg(windows)]
 
+use diagnostic_core::route::{GatewayUnavailable, gateway};
+use diagnostic_model::{InterfaceInfo, RouteInfo};
 use std::{
+    net::IpAddr,
     path::Path,
     process::{Command, Stdio},
     time::Duration,
@@ -16,6 +19,70 @@ fn run(root: &Path, args: &[&str]) -> std::process::Output {
         .args(args)
         .output()
         .unwrap()
+}
+
+#[test]
+#[ignore = "explicit native loopback route discovery; read-only, no probes"]
+fn native_loopback_discovery_matches_family_specific_interface() {
+    // Documented Windows IP interface type for software loopback.
+    const IF_TYPE_SOFTWARE_LOOPBACK: u32 = 24;
+    let temp = std::env::temp_dir().canonicalize().unwrap();
+    let root = test_temp::directory(&temp, "nd-route-smoke-").unwrap();
+    for destination in ["127.0.0.1", "::1"] {
+        let target: IpAddr = destination.parse().unwrap();
+        let output = run(&root, &["discover", "--for-target", destination]);
+        // Discovery can include real adapter addresses and names. Keep both
+        // streams off the failure output and assert only the loopback contract.
+        assert!(
+            output.status.success(),
+            "discovery failed for {destination}"
+        );
+        let mut documents =
+            serde_json::Deserializer::from_slice(&output.stdout).into_iter::<serde_json::Value>();
+        let mut next_document = || {
+            documents
+                .next()
+                .and_then(Result::ok)
+                .unwrap_or_else(|| panic!("discovery returned invalid JSON for {destination}"))
+        };
+        let interfaces: Vec<InterfaceInfo> = serde_json::from_value(next_document())
+            .unwrap_or_else(|_| panic!("invalid discovery interface list"));
+        let route: RouteInfo = serde_json::from_value(next_document())
+            .unwrap_or_else(|_| panic!("invalid discovery route object"));
+        assert!(
+            documents.next().is_none(),
+            "unexpected extra discovery output"
+        );
+        assert!(
+            route.source == target,
+            "unexpected loopback source family or address"
+        );
+        assert!(route.source_scope_id == 0, "unexpected loopback scope");
+        assert!(
+            matches!(gateway(target, &route), Err(GatewayUnavailable::OnLink)),
+            "loopback should have no gateway"
+        );
+        assert!(route.interface_index != 0 && route.interface_luid != 0);
+        assert!(
+            interfaces.iter().any(|interface| {
+                let family_index = if target.is_ipv4() {
+                    interface.index
+                } else {
+                    interface.ipv6_index
+                };
+                interface.interface_type == IF_TYPE_SOFTWARE_LOOPBACK
+                    && interface.luid == route.interface_luid
+                    && family_index == route.interface_index
+                    && interface
+                        .addresses
+                        .iter()
+                        .any(|address| address == destination)
+            }),
+            "route interface does not match the discovered loopback adapter for {destination}"
+        );
+    }
+    // A read-only discovery command should leave the allocated runtime empty.
+    std::fs::remove_dir(root).expect("discovery created a runtime artifact");
 }
 
 #[test]

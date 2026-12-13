@@ -55,7 +55,7 @@ Do not publish raw addresses, interface identities, route snapshots, local DBs o
 | Gate | Current evidence / remaining limit |
 | --- | --- |
 | N1 route corpus | Twelve supplied-OS-result processing cases plus epoch/index-reuse/scoped-gateway tests pass. This validates own result handling, not Windows route ranking or a complete adapter/VPN/policy environment corpus; native selection gate remains open |
-| N2 native routes | IPv4/IPv6 loopback and standard-user discovery/probing paths exercised; actual multi-adapter/split VPN/IPv6 external validation remains conditional |
+| N2 native routes | IPv4/IPv6 loopback discovery matches the family-specific adapter index and reports on-link routing. Source, interface index and next hop match `Find-NetRoute` locally under a non-admin token. Multi-adapter, split VPN and external IPv6 cases remain open. [Route validation evidence](ROUTE_SHUTDOWN.md#evidence-and-limits) |
 | N3 independent probes | Actual coordinator tests preserve a fast target while another has a synthetic timeout or delayed route query; no packets sent. Fully virtual ten-millisecond timing guarantee is not established |
 | N4 bounds/no catch-up | Pure rate/burst/freeze tests pass; global/per-target worker caps implemented; long-runtime handle/queue behavior needs soak evidence |
 | N5 outcomes | Explicit reply/timeout/unreachable/local error/skipped/cancelled/unavailable, null RTT and skipped-range records; raw/filtered summaries implemented; terminal unobserved tail now explicitly recorded/tested; broader accounting/cancellation race corpus pending |
