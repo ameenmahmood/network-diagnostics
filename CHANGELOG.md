@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — second-adapter IPv4 route comparison
+
+- The Windows route helper can verify a second adapter's on-link IPv4 selection against the default route and Windows' reference lookup. It reports the result without printing the supplied address.
+
 ## Unreleased — non-loopback route comparison
 
 - Add a developer check that compares CLI route discovery with Windows for reserved IPv4 and IPv6 destinations. Both default-route comparisons passed locally. The helper sends no probes and omits raw adapter and route details from its output.

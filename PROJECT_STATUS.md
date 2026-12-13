@@ -1,5 +1,15 @@
 # Project status and handoff
 
+## Native second-adapter IPv4 route comparison
+
+Branch `codex/verify-alternate-ipv4-route` starts from synchronized main `ce5b8a71ae396c9900ddabe5b34af86f5c37c640`, the [PR #19](https://github.com/ameenmahmood/network-diagnostics/pull/19) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49141021277) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49141021292).
+
+On 2026-12-13, the CLI and `Find-NetRoute` agreed on the source, next hop and interface index for an on-link IPv4 destination. The selected interface differed from the IPv4 default-route interface. The lookups ran with a non-admin token on Windows build 26300. The alternate case passed in Windows PowerShell and PowerShell 7. A lookup on the default adapter's on-link subnet and a lookup that selected the default route each correctly returned exit 1 when used as the alternate. The optional `-AlternateIPv4` check in `tools/compare_windows_routes.ps1` prints only flags for that address and sends no probes. [Route comparison instructions](docs/ROUTE_SHUTDOWN.md#repeat-a-non-loopback-route-comparison).
+
+Local verification passed 100 ordinary Rust tests, three native loopback checks, 16 helper tests, strict Clippy, formatting, documentation and all three lockfile audits against advisory database revision `9af89d8dc6de67777f9d58b78106c8add835ea2b`. The default helper invocation still passes both baseline lookups, and the optional unavailable case returned exit 1 without revealing its input.
+
+Alternate IPv6 selection, split VPN and external IPv6 reachability remain open. The observed alternate IPv6 routes on this host are link-local or multicast. Next, cover an existing split-route topology if available, or advance isolated native CLI cancellation evidence within Phase 1.
+
 ## Native non-loopback route comparison
 
 Branch `codex/verify-non-loopback-routes` starts from synchronized main `cc0cfb8357773a4d1dfcc4cb8e69d57fd1c429b0`, the [PR #18](https://github.com/ameenmahmood/network-diagnostics/pull/18) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49139885538) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49139885294).
