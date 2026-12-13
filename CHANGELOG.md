@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Windows console stop validation
+
+- Add a Windows CI smoke check that sends Ctrl+C to an isolated dual-stack loopback monitor and verifies the saved early-stop window by replaying its export.
+
 ## Unreleased — second-adapter IPv4 route comparison
 
 - The Windows route helper can verify a second adapter's on-link IPv4 selection against the default route and Windows' reference lookup. It reports the result without printing the supplied address.

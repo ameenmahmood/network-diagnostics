@@ -33,6 +33,20 @@ Shutdown is cooperative, with no `abort_all` or early freeing of native buffers.
 - Two portable gate tests verify concurrent admission, rejection after close and drain ordering. Native tests cover pending-return interpretation and closed/expired invocation gates without sending traffic.
 - Explicit native loopback and isolated CLI export/replay/crash-recovery checks pass on the development machine. They do not establish external IPv6 timeout behavior, hardware/VPN correctness, actual Ctrl-C console delivery in every host, five-second shutdown under all OS failures, anti-cheat compatibility or observer overhead. Full N1/N2/N8 acceptance remains open.
 
+## Windows Ctrl+C smoke check
+
+Run the developer check with a debug build on Windows. Windows CI also runs it against the debug CLI.
+
+```powershell
+.\tools\dev.ps1 build --workspace --locked
+$cli = Join-Path $env:LOCALAPPDATA 'NetworkDiagnosticDev\target\debug\network-diagnostic.exe'
+python -B tools/windows_console_stop.py $cli
+```
+
+The check monitors only IPv4 and IPv6 loopback with a disposable runtime outside OneDrive. It waits for a persisted reply from each target before sending Ctrl+C. Windows broadcasts this event to the attached console. The detached test worker joins only the hidden console of its own CLI child and verifies that the console contains those two processes before sending the event. [Windows console event delivery](https://learn.microsoft.com/en-us/windows/console/generateconsolectrlevent), [console membership query](https://learn.microsoft.com/en-us/windows/console/getconsoleprocesslist).
+
+The CLI must exit successfully within five seconds of the stop request and save one `user_stop` record with a window shorter than the planned duration. Strict replay must reconcile that recorded window. An early stop can be `completed` if its shortened window has full coverage. Missing due slots mark the session `interrupted`. This checks normal console delivery on loopback. Blocked native calls, other terminal hosts and broader cancellation races still require separate evidence.
+
 ## Repeat a non-loopback route comparison
 
 Run from the repository root in PowerShell on Windows with the isolated development toolchain.

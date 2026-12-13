@@ -1,5 +1,15 @@
 # Project status and handoff
 
+## Isolated Windows Ctrl+C validation
+
+Branch `codex/verify-windows-console-stop` starts from synchronized main `1f6bde6fc4ecf179bf4b37750064396b2add8b11`, the [PR #20](https://github.com/ameenmahmood/network-diagnostics/pull/20) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49149812646) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49149812704).
+
+On 2026-12-13, five consecutive runs of `tools/windows_console_stop.py` on Windows build 26300 with a non-admin token saved a `user_stop` window with zero missing slots. They exited in 10–11 ms measured from the start of console event delivery, and all five exports passed strict replay. The helper confirms saved replies from both loopback targets before sending Ctrl+C from a detached worker in the monitor's private console. A synthetic console-membership check confirmed that an unexpected member prevents delivery. The Windows workflow now runs the same check. [Smoke check and limits](docs/ROUTE_SHUTDOWN.md#windows-ctrlc-smoke-check).
+
+Local verification also passed the debug build, 100 ordinary Rust tests, three native loopback checks, 16 helper tests, strict Clippy, formatting, documentation and all three lockfile audits against advisory database revision `9af89d8dc6de67777f9d58b78106c8add835ea2b`. Only loopback traffic was sent and the disposable runtime was cleaned up.
+
+Next Phase 1 work can extend native permissions, cancellation and bounded resource evidence. The console check establishes normal loopback shutdown on the tested host. Native calls blocked by the OS, broader cancellation races, other console hosts and handle-soak evidence remain open.
+
 ## Native second-adapter IPv4 route comparison
 
 Branch `codex/verify-alternate-ipv4-route` starts from synchronized main `ce5b8a71ae396c9900ddabe5b34af86f5c37c640`, the [PR #19](https://github.com/ameenmahmood/network-diagnostics/pull/19) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49141021277) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49141021292).
