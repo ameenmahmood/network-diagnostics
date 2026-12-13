@@ -26,6 +26,7 @@ Shutdown is cooperative, with no `abort_all` or early freeing of native buffers.
 
 - The opt-in Windows CLI discovery test checks `discover --for-target` for both loopback families. It matches the Windows-selected source and route interface to the software loopback adapter using the adapter LUID and the index for that address family. An unspecified next hop yields the explicit on-link result. The test retains only assertions, including that the temporary runtime stays empty. The raw adapter inventory stays out of test logs. [Windows route row contract](https://learn.microsoft.com/en-us/windows/desktop/api/netioapi/ns-netioapi-mib_ipforward_row2), [Windows adapter address fields](https://learn.microsoft.com/en-us/windows/win32/api/iptypes/ns-iptypes-ip_adapter_addresses_lh).
 - On Windows build 26300 with a non-admin token, both CLI loopback routes matched `Find-NetRoute` for selected source, interface index and unspecified next hop. On 2026-12-13 the same three fields matched for two non-loopback destinations. Windows selected a default route in both families. See [repeatable comparison](#repeat-a-non-loopback-route-comparison).
+- On the same host, a lookup for an address in a second IPv4 adapter's on-link subnet matched Windows for source, interface index and next hop. The selected interface differed from the IPv4 default-route interface and the next hop was unspecified. The comparison ran in Windows PowerShell and PowerShell 7 with only aggregate output.
 
 - Twelve synthetic destination-result cases cover IPv4/IPv6, Ethernet/Wi-Fi and tunnel selections supplied by the fixture, on-link absence, metrics, source scope, missing source/interface and invalid family/next hop. Other tests exercise index reuse, route loss/recovery and scoped-gateway exclusion. These test processing of supplied OS results, not Windows route ranking or real VPN behavior.
 - Nine actual-coordinator tests use synthetic backends for delayed routing, independent timeouts, denial, route-epoch changes, stop before/after submission, full/disconnected writer queues, post-submission failure and worker panic. Their emitted messages are checked through the strict replay loader where accounting is known. No packets are sent by those tests.
@@ -43,4 +44,14 @@ Run from the repository root in PowerShell on Windows with the isolated developm
 
 The helper compares the CLI's selected source, next hop and interface index with `Find-NetRoute` for `192.0.2.1` and `2001:db8::1`. These reserved documentation addresses are inputs to local route lookups only. The helper sends no probes and prints only the comparison flags and whether the Windows reference selected a default route. [Find-NetRoute](https://learn.microsoft.com/en-us/powershell/module/nettcpip/find-netroute?view=windowsserver2025-ps), [RFC 5737](https://www.rfc-editor.org/rfc/rfc5737.html), [RFC 3849](https://www.rfc-editor.org/rfc/rfc3849.html).
 
-Exit 0 requires two matches. A differing field or unavailable lookup gives exit 1. Unavailable can reflect a lookup error or missing route, so it leaves the family unverified. If the network configuration changed during the comparison, repeat it after routes settle. Agreement verifies the CLI's reporting for those local Windows selections. Multi-adapter selection, split VPN behavior and external IPv6 reachability remain open.
+Exit 0 requires both matches. A differing field or unavailable lookup gives exit 1. Unavailable can reflect a lookup error or missing route, so it leaves the family unverified. If the network configuration changed during the comparison, repeat it after routes settle.
+
+For a second-adapter check, set `$alternateDestination` to a host address within another adapter's existing on-link IPv4 subnet. Exclude addresses assigned to the test PC. The address can be unused because the check only looks up its route.
+
+```powershell
+.\tools\compare_windows_routes.ps1 -AlternateIPv4 $alternateDestination
+```
+
+The extra lookup must match the Windows reference, select an on-link subnet and use a different interface from the matched IPv4 default route. A same-interface on-link match or a default-route match for the extra destination gives exit 1. The script labels this destination `alternate-ipv4` in its output. Keep the address and raw route records local. [Windows next-hop semantics](https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-netroute?view=windowsserver2025-ps#-nexthop).
+
+The observed two-adapter result covers one Windows IPv4 topology. Split VPN routing, alternate IPv6 selections and external IPv6 reachability remain open.
