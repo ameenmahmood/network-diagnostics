@@ -42,6 +42,9 @@ jobs:
       - name: Windows native loopback (no external probes)
         if: runner.os == 'Windows'
         run: cargo test --workspace --locked native_loopback -- --ignored
+      - name: Windows Ctrl+C loopback
+        if: runner.os == 'Windows'
+        run: python -B tools/windows_console_stop.py "$env:CARGO_TARGET_DIR/debug/network-diagnostic.exe"
       - name: Dependency inventory matches lockfile
         if: runner.os == 'Linux'
         run: cargo metadata --format-version 1 --locked | python3 tools/dependency_inventory.py --check
