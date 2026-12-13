@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — native loopback discovery
+
+- Add a Windows CLI regression for IPv4 and IPv6 loopback route discovery. It correlates each destination-specific route with the software loopback adapter's family-specific index, checks the on-link gateway result and verifies that discovery leaves the temporary runtime empty.
+
 ## Unreleased — replay sampling and coverage
 
 - Replay reports now include planned duration, probe interval, timeout and per-target counts of expected slots, recorded observations, API submissions and explicit gaps. Targets with zero observations appear in coverage, and expected slots are null when final coverage is unknown. The report identifies itself as `icmp-summary-v2`.

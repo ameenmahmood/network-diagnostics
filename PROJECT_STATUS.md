@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Native CLI loopback route discovery
+
+Branch `codex/verify-native-route-discovery` starts from synchronized main `fef8cf9b82f35b43e5b7117913e7dedfd62e9e20`, the [PR #17](https://github.com/ameenmahmood/network-diagnostics/pull/17) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49028851583) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49028851641).
+
+The test in `apps/cli/tests/native_smoke.rs` covers the real Windows CLI discovery path for both loopback families. It checks source selection, family-specific adapter matching, the on-link gateway result and an empty temporary runtime. The same two CLI lookups matched Windows `Find-NetRoute` for source, interface index and next hop on build 26300 with a non-admin token. Logs omit adapter identities and raw inventory. [Route validation evidence](docs/ROUTE_SHUTDOWN.md#evidence-and-limits).
+
+Local verification passed 100 ordinary Rust tests, 16 helper tests, all three native loopback checks, strict Clippy, formatting, documentation and three dependency audits against 1,641 advisories at `9af89d8dc6de67777f9d58b78106c8add835ea2b`. The reviewed five-file change `22f928e0dde939d86312318b4bb31e7ed5d1c4f1` was pushed to the verified public origin. The remote head matched and the working tree was clean. Final CI and merge state are tracked on the branch PR. Multi-adapter lookup, split VPN and external IPv6 remain open under the existing Phase 1 review gates.
+
 ## Replay sampling and per-target coverage
 
 Branch `codex/replay-sampling-coverage` starts from clean synchronized main `37a3615d0b50eb2508bd7c2e8543fa37e1eaa8da`, the [PR #16](https://github.com/ameenmahmood/network-diagnostics/pull/16) merge. Main passed [Windows, Linux and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49019204155) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49019204160).
