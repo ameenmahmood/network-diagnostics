@@ -8,6 +8,8 @@ On 2026-12-13, five consecutive runs of `tools/windows_console_stop.py` on Windo
 
 Local verification also passed the debug build, 100 ordinary Rust tests, three native loopback checks, 16 helper tests, strict Clippy, formatting, documentation and all three lockfile audits against advisory database revision `9af89d8dc6de67777f9d58b78106c8add835ea2b`. Only loopback traffic was sent and the disposable runtime was cleaned up.
 
+The reviewed six-file change `a8780031b8c9d36adcdb83922c6dd2621ee40956` was pushed to the verified public origin. The remote head matched and the working tree was clean. Final hosted checks and merge state are tracked on the branch PR.
+
 Next Phase 1 work can extend native permissions, cancellation and bounded resource evidence. The console check establishes normal loopback shutdown on the tested host. Native calls blocked by the OS, broader cancellation races, other console hosts and handle-soak evidence remain open.
 
 ## Native second-adapter IPv4 route comparison
