@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — non-loopback route comparison
+
+- Add a developer check that compares CLI route discovery with Windows for reserved IPv4 and IPv6 destinations. Both default-route comparisons passed locally. The helper sends no probes and omits raw adapter and route details from its output.
+
 ## Unreleased — native loopback discovery
 
 - Add a Windows CLI regression for IPv4 and IPv6 loopback route discovery. It correlates each destination-specific route with the software loopback adapter's family-specific index, checks the on-link gateway result and verifies that discovery leaves the temporary runtime empty.
