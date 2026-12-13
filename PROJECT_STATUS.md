@@ -8,6 +8,8 @@ On 2026-12-13, the Windows CLI and `Find-NetRoute` agreed on source, interface i
 
 Local checks passed the debug workspace build, formatting, strict Clippy, 100 ordinary Rust tests, three native loopback checks, 16 helper tests, documentation and all three lockfile audits against advisory database revision `9af89d8dc6de67777f9d58b78106c8add835ea2b`. The route helper returned exit 0 for both live lookups. Synthetic reference failure and mismatch checks each returned exit 1 with only aggregate output.
 
+The reviewed five-file change `84ba5f92a7b8445c14c80c5ce08e5f588615885f` was pushed to the verified public origin. The remote head matched and the working tree was clean. Final CI and merge state are tracked on the branch PR.
+
 Multi-adapter selection and split VPN routing remain open. The next native route evidence should cover distinct destination routes on a host with a suitable existing topology. External IPv6 reachability, live cancellation and soak checks retain their existing authorization boundaries.
 
 ## Native CLI loopback route discovery
