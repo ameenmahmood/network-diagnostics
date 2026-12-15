@@ -94,3 +94,28 @@ The 2026-12-14 comparison used the same Windows build and release binary as the 
 | Sampled, control | −1.50 ms | −0.0047 | 2.35 MiB | 106 → 110 |
 
 The dispatch and CPU differences changed sign between the two pairs. The late handle range was higher in both sampled runs. The experiment did not identify which handles changed or whether the counts would stabilize beyond 30 seconds.
+
+### Three-minute handle-count check
+
+```powershell
+python -B tools/loopback_resource_probe.py --cli $cli --handle-trend
+```
+
+This option takes one 180-second recording at the same loopback probe rate and nominal 250 ms resource sampling interval. The monitor has a 210-second watchdog. The run uses a fresh disposable runtime and verifies the saved recording with strict replay.
+
+The report includes the number of successful handle queries, the minimum and maximum count, and the last count in each elapsed-time window. Windows are measured from process launch and exclude their upper endpoints. An empty window leaves the range and last count null. The observed count covers all handles owned by the CLI process. It provides no handle-level attribution, and sampling can miss short-lived allocations. [Windows process handle count](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesshandlecount).
+
+On 2026-12-14, the same release binary on Windows build 26300 saved and replayed 360 replies with zero gaps and zero scheduling-impaired observations. The process used 0.024% of logical CPU capacity, and sampled private memory was 2.47 MiB at p95 after warm-up. The handle windows contain 719 samples and the process counters reported no errors.
+
+| Elapsed seconds | Samples | Handle range | Last count |
+| --- | ---: | ---: | ---: |
+| 0–5 | 20 | 3–108 | 108 |
+| 5–10 | 20 | 108–110 | 110 |
+| 10–30 | 80 | 110–117 | 110 |
+| 30–60 | 120 | 110 | 110 |
+| 60–90 | 119 | 110 | 110 |
+| 90–120 | 120 | 110–120 | 110 |
+| 120–150 | 120 | 108–112 | 112 |
+| 150–180 | 120 | 112 | 112 |
+
+The count was 110 throughout seconds 30–90. It reached an observed peak of 120 before returning to 110 and ended with 30 seconds at 112. This run shows periods of stability and a net increase of two handles from second 30 to the final window. The cause of those changes and stability over longer durations remain open.

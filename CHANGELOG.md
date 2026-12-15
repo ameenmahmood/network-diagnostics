@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — longer loopback handle-count check
+
+- Add an opt-in three-minute Windows loopback recording with handle counts summarized by elapsed-time window. The report includes sample counts and leaves windows without measurements unavailable.
+
 ## Unreleased — order-balanced loopback resource sampling
 
 - Add an opt-in comparison that runs the control and sampled conditions in both orders. Report per-pair differences and leave the dispatch-lateness difference unavailable when either run lacks a full set of API invocations.

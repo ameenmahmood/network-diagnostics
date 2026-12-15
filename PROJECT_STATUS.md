@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Three-minute loopback handle-count check
+
+Branch `codex/measure-loopback-handle-trend` starts from synchronized main `838698cb2f96d82d6c99a7c0e4d1558a9ccede26`, the [PR #23](https://github.com/ameenmahmood/network-diagnostics/pull/23) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49440903207) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49440903322).
+
+On 2026-12-14, `tools/loopback_resource_probe.py --handle-trend` used the verified release binary on Windows build 26300. It replayed 360 replies with no missing due slots or scheduling-impaired observations. Handle samples held at 110 from seconds 30–90 and 112 in the final 30 seconds. The observed peak was 120. The new mode prints per-window sample counts and ranges, and the shared runner bounds the monitor to 210 seconds. [Run instructions and full results](docs/RESOURCE_MEASUREMENTS.md#three-minute-handle-count-check).
+
+Local checks passed 100 ordinary Rust tests, three native loopback checks, the isolated Ctrl+C smoke, 20 Python helper tests, strict Clippy, formatting, documentation and the three lockfile audits against revision `e38d1f9528843c0beafa140dfd9f646e74728dec`. The handle-window regression covers exact boundaries and empty sample windows. Handle attribution and stability beyond this one three-minute run remain open. The next resource check can focus on the recorder's Windows handle ownership and which operation changes the count.
+
 ## Order-balanced loopback resource comparison
 
 Branch `codex/counterbalance-loopback-sampling` starts from synchronized main `8f18bc428ab7c5849e84b59d4a5d67a503f6131e`, the [PR #22](https://github.com/ameenmahmood/network-diagnostics/pull/22) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49439050815) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49439050966).

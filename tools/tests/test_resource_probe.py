@@ -12,6 +12,20 @@ import loopback_resource_probe as loopback
 
 
 class LoopbackPairs(unittest.TestCase):
+    def test_handle_windows_keep_boundaries_and_missing_samples_explicit(self):
+        samples = [(0.2, 100), (4.9, 104), (5, 106), (9.9, 108), (30, 109), (60, 120)]
+        windows = loopback.summarize_handle_windows(samples, (0, 5, 10, 30, 60))
+        self.assertEqual(windows, [
+            {"start_seconds": 0, "end_seconds": 5, "samples": 2,
+             "handle_count_range": [100, 104], "last_handle_count": 104},
+            {"start_seconds": 5, "end_seconds": 10, "samples": 2,
+             "handle_count_range": [106, 108], "last_handle_count": 108},
+            {"start_seconds": 10, "end_seconds": 30, "samples": 0,
+             "handle_count_range": None, "last_handle_count": None},
+            {"start_seconds": 30, "end_seconds": 60, "samples": 1,
+             "handle_count_range": [109, 109], "last_handle_count": 109},
+        ])
+
     def test_counterbalanced_runs_reverse_order_with_separate_directories(self):
         calls = []
 

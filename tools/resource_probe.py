@@ -123,13 +123,15 @@ def artifact_bytes(root):
     return total
 
 
-def measure(command, label, root, env, *, sample_interval=SAMPLE_SECONDS, observe=None):
+def measure(command, label, root, env, *, sample_interval=SAMPLE_SECONDS, observe=None,
+            timeout_seconds=None):
     output = root / f"{label}.stdout.json"
     error = root / f"{label}.stderr.txt"
     maxima = {}
     samples = 0
     timed_out = False
     output_limited = False
+    timeout = TIMEOUT_SECONDS if timeout_seconds is None else timeout_seconds
     start = time.perf_counter()
     # File redirection avoids pipe deadlock. Child output is also watched/capped;
     # this is cooperative monitoring, not a kernel-enforced filesystem quota.
@@ -148,7 +150,7 @@ def measure(command, label, root, env, *, sample_interval=SAMPLE_SECONDS, observ
                     if child.poll() is not None:
                         break
                     elapsed = time.perf_counter() - start
-                    remaining = TIMEOUT_SECONDS - elapsed
+                    remaining = timeout - elapsed
                     timed_out = remaining <= 0
                     if timed_out or output_limited:
                         child.kill()  # Only the process created above.
