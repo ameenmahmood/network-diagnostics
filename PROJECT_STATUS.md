@@ -6,7 +6,7 @@ Branch `codex/locate-timeout-streaks` shows the first and last scheduled due tim
 
 Local verification passed 112 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. The focused fixture covers late completion, equal-length ties, and absent windows. The CLI replay regression confirms the serialized elapsed times.
 
-This branch builds on [timeout streak PR #35](https://github.com/ameenmahmood/network-diagnostics/pull/35). The next step is to review the allocation used during final coverage reconciliation.
+The parent [timeout streak PR #35](https://github.com/ameenmahmood/network-diagnostics/pull/35) merged as `8065848cc16679c9bc2e8e7ff0ec5f36aace88d2`. The reviewed timeline change `2611c00368e2045201f24dfac95c90c551f4bf61` was pushed to the verified origin with a matching head and clean tree. The branch PR tracks hosted checks. The next step is to review the allocation used during final coverage reconciliation.
 
 ## Longest observed timeout streak
 
