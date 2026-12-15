@@ -6,7 +6,7 @@ Branch `codex/release-replay-wire-data` releases original event payloads during 
 
 Eight release runs on the 4,096-group fixture produced byte-identical reports and passed the existing dense replay contracts. Peak commit remained near 26 MiB. Local verification passed 110 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, debug and release builds, strict Clippy, formatting and documentation. The next step is to make runs of consecutive observed timeouts visible in local summary and offline replay.
 
-The parent [buffered output PR #33](https://github.com/ameenmahmood/network-diagnostics/pull/33) and the branch PR track hosted checks and merge state.
+The reviewed change `cf8a4d86fd8a61afa720dfca9d481c6f2b36a06b` was pushed to the verified origin with a matching head and a clean tree. The parent [buffered output PR #33](https://github.com/ameenmahmood/network-diagnostics/pull/33) and the branch PR track hosted checks and merge state.
 
 ## Buffered replay output
 
