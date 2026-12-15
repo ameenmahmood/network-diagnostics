@@ -6,7 +6,7 @@ Branch `codex/stream-replay-json` writes replay output through a fixed-size buff
 
 Eight isolated Windows release runs on the 4,096-group synthetic recording produced byte-identical 5,040,470-byte reports. Peak commit was approximately 26 MiB for both builds. The closed-pipe check, 110 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, debug and release builds, strict Clippy, formatting and documentation passed. [Measurements and limits](docs/RESOURCE_MEASUREMENTS.md#buffered-replay-output-comparison).
 
-The parent [observation windows PR #32](https://github.com/ameenmahmood/network-diagnostics/pull/32) merged as `549571a0f8c90180a3913eef674d41b7cf57a960`. The next step is to review the data retained during offline replay and the memory cost of loading the recording.
+The parent [observation windows PR #32](https://github.com/ameenmahmood/network-diagnostics/pull/32) merged as `549571a0f8c90180a3913eef674d41b7cf57a960`. The reviewed change `f62ce4957f30c1af258ba52c95ee2c89bf2d83e3` was pushed to the verified origin with a matching head and a clean tree. The branch PR tracks hosted checks. The next step is to review the data retained during offline replay and the memory cost of loading the recording.
 
 ## Replay observation windows
 
