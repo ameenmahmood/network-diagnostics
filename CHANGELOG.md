@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — buffered replay output
+
+- Write replay JSON through a bounded output buffer and report output write failures through the CLI error path.
+
 ## Unreleased — replay observation windows
 
 - Show first and last observed schedule slots and latest completion for each replay target, clock segment and route epoch.

@@ -1,7 +1,11 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use diagnostic_model::{MonitorConfig, StoragePolicy};
 use diagnostic_storage::{BackupPrunePolicy, StorageError, Store};
-use std::{net::IpAddr, path::PathBuf};
+use std::{
+    io::{self, BufWriter, Write},
+    net::IpAddr,
+    path::PathBuf,
+};
 
 #[cfg(windows)]
 mod monitor;
@@ -481,10 +485,11 @@ async fn run(cli: Cli) -> AppResult<()> {
                 return Err("replay input must be a regular JSON file".into());
             }
             let recording = diagnostic_model::recording::Recording::from_reader(file)?;
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&diagnostic_core::replay::analyze(&recording))?
-            );
+            let report = diagnostic_core::replay::analyze(&recording);
+            let mut output = BufWriter::new(io::stdout().lock());
+            serde_json::to_writer_pretty(&mut output, &report)?;
+            output.write_all(b"\n")?;
+            output.flush()?;
         }
         Command::Export {
             session,
