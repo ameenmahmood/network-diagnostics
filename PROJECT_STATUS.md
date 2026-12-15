@@ -6,7 +6,7 @@ Branch `codex/report-established-spike-exposure` counts the replies evaluated ag
 
 Local verification passed 117 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. The shared replay and stored fixture verifies both warmed and warm-up-only counts.
 
-The parent [threshold reuse PR #43](https://github.com/ameenmahmood/network-diagnostics/pull/43) and the branch PR track hosted checks. Native suspend, route variation and long-running observer effects remain Phase 1 gates.
+The reviewed change `6210c9b31a8706840a60c2e8b78ebce8bcd32da8` was pushed with a matching remote head and a clean tree. The parent [threshold reuse PR #43](https://github.com/ameenmahmood/network-diagnostics/pull/43) and the branch PR track hosted checks. Native suspend, route variation and long-running observer effects remain Phase 1 gates.
 
 ## Reuse unchanged spike thresholds
 
