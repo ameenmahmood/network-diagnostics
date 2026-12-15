@@ -84,6 +84,15 @@ On 2026-12-15 the Windows resource harness ran two fresh processes per release b
 
 Dense output grew from 6,600,710 bytes to 7,280,697 bytes. The long fixture exercised a warmed detector, and its elapsed runtime increased in both measured runs. These offline measurements cover two synthetic inputs and a small run order on one Windows host.
 
+A 2026-12-15 follow-up compared the same clustered report before and after reusing an unchanged threshold. Both 131,072-observation fixtures used four paths. One retained the original periodic RTT pattern and one replaced RTTs with values from 1 to 37 ms using a fixed seeded generator. Four processes per build and fixture ran in two opposite balanced orders. Outputs matched byte for byte within each fixture. The input hashes stayed unchanged, the runtime remained absent and the Windows counter reported no errors.
+
+| Synthetic RTTs | Baseline CPU ms | Threshold reuse CPU ms | Peak commit across both builds MiB |
+| --- | ---: | ---: | ---: |
+| Periodic | 343.8–406.2 | 171.9–187.5 | 98.06–98.12 |
+| Varied | 390.6–421.9 | 390.6–421.9 | 98.07–98.11 |
+
+The periodic results exercise identical-value replacement. The varied comparison has overlapping results. These are offline fixture measurements on one Windows host.
+
 ## Short loopback recorder experiment
 
 ```powershell

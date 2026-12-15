@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Reuse unchanged spike thresholds
+
+Branch `codex/reuse-identical-spike-thresholds` reuses a warmed threshold while the baseline RTT values stay identical. Expiry, new values and path or clock changes refresh it. The chronological timestamps still advance on equal replacements. [Detector policy](docs/TELEMETRY_SPEC.md#initial-anomaly-policy).
+
+Ten detector tests, 117 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, debug and release builds, strict Clippy, formatting and documentation passed. Sixteen matched release replays kept output byte-identical for each fixture. CPU dropped in the periodic comparison and the varied comparison overlapped. [Measurements](docs/RESOURCE_MEASUREMENTS.md#offline-latency-spike-analysis).
+
+The parent [crossing clusters PR #42](https://github.com/ameenmahmood/network-diagnostics/pull/42) merged as `f348a7ad2a68f14c83883b16a0be5138c4cd90fa`. The reviewed change `7feb6421403918d38f979b8ebc48456b214f4de4` was pushed with a matching remote head and a clean tree. The branch PR tracks hosted checks. Next, expose how many eligible replies were evaluated against an established baseline.
+
 ## Offline spike crossing clusters
 
 Branch `codex/group-offline-spike-crossings` groups consecutive offline spike crossings within three seconds while recovery is pending. The reports keep a cluster count and the largest observed cluster only. Its completion-time bounds describe the observed crossings. Live episode updates remain open. [Replay contract](docs/RECORDING_REPLAY.md#replay-latency-spike-evidence).

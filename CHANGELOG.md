@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — spike threshold reuse
+
+- Reuse the computed spike threshold while the baseline contains the same RTT values.
+
 ## Unreleased — offline spike crossing clusters
 
 - Show nearby latency spike crossings as clusters in local summaries and replay. Report the total and the largest observed cluster without retaining every cluster.
