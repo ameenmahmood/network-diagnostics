@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — replay wire data lifetime
+
+- Release validated event payloads before replay analysis. Keep the event count, typed end coverage and skipped ranges used by the report.
+
 ## Unreleased — buffered replay output
 
 - Write replay JSON through a bounded output buffer and report output write failures through the CLI error path.
