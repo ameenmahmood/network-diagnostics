@@ -6,6 +6,8 @@ Branch `codex/verify-anomaly-baseline` builds on the collector family-order audi
 
 The six focused detector tests, 105 ordinary Windows Rust tests, three native loopback checks, strict Clippy, formatting and documentation passed locally. Full episode coalescing, anomaly replay and causal attribution remain open. Next, carry the recorded termination reason and final elapsed time into offline replay.
 
+The reviewed four-file change `9bd4abd7b91d7fce7a331d28638b56c72dbfe4c8` was pushed to the verified origin with a matching remote head and a clean working tree. The branch PR tracks hosted checks and the merge.
+
 ## Collector handle audit by address family order
 
 Branch `codex/compare-collector-handle-order` starts from synchronized main `3650740cfe8740f2bb06d7248e0e468bdff6744b`, the [PR #25](https://github.com/ameenmahmood/network-diagnostics/pull/25) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49450213009) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49450212900).
