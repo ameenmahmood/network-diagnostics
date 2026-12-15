@@ -405,6 +405,14 @@ fn summary(store: &Store, session: &str) -> AppResult<()> {
                 "  unreachable={} local_errors={} skipped={} cancelled={} target_unavailable={}",
                 raw.unreachable, raw.local_errors, raw.skipped, raw.cancelled, raw.unavailable
             );
+            let streak = |value: Option<u64>| {
+                value.map_or_else(|| "unavailable".into(), |slots| slots.to_string())
+            };
+            println!(
+                "  longest timeout streak (slots): raw={}, quality-filtered={}",
+                streak(raw.longest_timeout_streak),
+                streak(filtered.longest_timeout_streak)
+            );
         }
     }
     println!(

@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Longest observed timeout streak
+
+Branch `codex/report-timeout-streaks` adds the longest consecutive ICMP timeout streak per target, route epoch and clock segment to the local summary and replay. Missing slots and other outcomes break streaks. The quality-filtered view also breaks at impaired observations. The metric is unavailable when the group has no eligible replies or timeouts. [Replay report contract](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).
+
+Local verification passed 111 ordinary Windows Rust tests, three native loopback checks, the isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. Regression tests cover missing and impaired slots, boundary changes, unknown versus zero, and public CLI output. These are observed ICMP timeout slots. Application outage duration remains unknown.
+
+The parent [replay wire lifetime PR #34](https://github.com/ameenmahmood/network-diagnostics/pull/34) merged as `a1b4b8280e75f75c0cb0ef592b9f7c7996dd3248`. The reviewed metric change `b615d55f95bf6fa67e52e582d3d20e0f6d8968cc` was pushed to the verified origin with a matching head and a clean tree. The branch PR tracks hosted checks. The next step is to locate long timeout streaks on the replay timeline.
+
 ## Replay wire data lifetime
 
 Branch `codex/release-replay-wire-data` releases original event payloads during validation. Replay analysis retains the event count, derived coverage and gaps, and observations. Unused header text and sensitive configuration are dropped with the wire header after validation. The [recording contract](docs/RECORDING_REPLAY.md#integrity-and-interpretation) still applies.
