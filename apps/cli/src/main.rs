@@ -425,11 +425,12 @@ fn summary(store: &Store, session: &str) -> AppResult<()> {
             match diagnostic_core::anomaly::summarize_latency_spikes(&items) {
                 Some(spikes) => {
                     println!(
-                        "  latency spike crossings: eligible replies={} provisional={} baseline={} clusters={}",
+                        "  latency spike crossings: eligible replies={} provisional={} baseline={} clusters={} baseline evaluated replies={}",
                         spikes.evaluated_replies,
                         spikes.provisional_crossings,
                         spikes.baseline_crossings,
-                        spikes.crossing_clusters
+                        spikes.crossing_clusters,
+                        spikes.baseline_evaluated_replies
                     );
                     if let Some(cluster) = spikes
                         .largest_crossing_cluster

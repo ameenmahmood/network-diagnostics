@@ -720,6 +720,7 @@ fn replay_recomputes_spikes_in_completion_order_and_resets_between_groups() {
         report["groups"][0]["latency_spikes"],
         json!({
             "evaluated_replies": 123,
+            "baseline_evaluated_replies": 3,
             "provisional_crossings": 0,
             "baseline_crossings": 2,
             "crossing_clusters": 1,
@@ -738,6 +739,7 @@ fn replay_recomputes_spikes_in_completion_order_and_resets_between_groups() {
         report["groups"][1]["latency_spikes"],
         json!({
             "evaluated_replies": 1,
+            "baseline_evaluated_replies": 0,
             "provisional_crossings": 1,
             "baseline_crossings": 0,
             "crossing_clusters": 1,
@@ -776,7 +778,9 @@ fn replay_recomputes_spikes_in_completion_order_and_resets_between_groups() {
             .unwrap(),
     );
     let summary = std::str::from_utf8(&summary).unwrap();
-    assert!(summary.contains("eligible replies=123 provisional=0 baseline=2 clusters=1"));
+    assert!(summary.contains(
+        "eligible replies=123 provisional=0 baseline=2 clusters=1 baseline evaluated replies=3"
+    ));
     assert!(summary.contains(
         "largest crossing cluster: 2 crossings, completions 121.0000001s to 122.0000001s"
     ));

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — established-baseline reply coverage
+
+- Count how many replies actually used an established spike threshold in local summary and replay.
+
 ## Unreleased — spike threshold reuse
 
 - Reuse the computed spike threshold while the baseline contains the same RTT values.
