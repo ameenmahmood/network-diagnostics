@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Deterministic spike detector boundary coverage
+
+Branch `codex/verify-anomaly-baseline` builds on the collector family-order audit merged in [PR #26](https://github.com/ameenmahmood/network-diagnostics/pull/26) as `673dee9c2cd4a69060467fd49ef99169047b39a2`. Five new tests in `crates/diagnostic-core/src/anomaly.rs` check warm-up and strict thresholds, nonzero MAD, three eligible recovery samples, history limits and clock-segment reset. The full detector suite includes the existing route-epoch and zero-MAD vector. No network traffic is needed for these fixtures. [Phase 1 metrics evidence](docs/PHASE_1_VALIDATION.md#acceptance-matrix).
+
+The six focused detector tests, 105 ordinary Windows Rust tests, three native loopback checks, strict Clippy, formatting and documentation passed locally. Full episode coalescing, anomaly replay and causal attribution remain open. Next, carry the recorded termination reason and final elapsed time into offline replay.
+
 ## Collector handle audit by address family order
 
 Branch `codex/compare-collector-handle-order` starts from synchronized main `3650740cfe8740f2bb06d7248e0e468bdff6744b`, the [PR #25](https://github.com/ameenmahmood/network-diagnostics/pull/25) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49450213009) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49450212900).
