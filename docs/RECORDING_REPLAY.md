@@ -53,7 +53,9 @@ When replay reconciles a recorded window, `coverage.stop_reason` carries the val
 
 `timed_echo_invocations` counts records with an echo API invocation timestamp, including local submission failures. `dispatch_lateness_p95_ms` is the nearest-rank 95th percentile of elapsed time from scheduled due time to that invocation for the target. It is null when there are no timestamped invocations. This is scheduler evidence. Echo RTT and application traffic have separate timing.
 
-Existing `coverage` and `groups` fields retain their meanings. The input recording format remains v1. Consumers that check the analysis version can accept `icmp-summary-v2` to read the two additional fields. API submission and coverage describe the collector's evidence. Application loss and root cause require further evidence.
+Each group includes an `observation_window` in elapsed nanoseconds. `first_scheduled_due_ns` and `last_scheduled_due_ns` bound the due times of stored observations in that group. `latest_completion_ns` is the greatest completion timestamp among those observations, including impaired and local outcomes. A late completion can extend past another group's first due time. These are observation bounds. They leave the exact route transition time and continuity within the window unknown.
+
+The input recording format remains v1. Consumers that check the analysis version can accept `icmp-summary-v2` to read the sampling and per-target coverage fields. API submission and coverage describe the collector's evidence. Application loss and root cause require further evidence.
 
 ## Verification
 

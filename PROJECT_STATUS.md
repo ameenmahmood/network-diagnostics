@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Replay observation windows
+
+Branch `codex/scope-replay-group-timing` adds a monotonic observation window to each replay group. The first and last scheduled due times locate the recorded observations for a target, route epoch and clock segment. Latest completion is computed across all rows, including local and impaired outcomes. Group windows can overlap when an earlier observation completes late. The bounds leave exact route transition times and continuous collection unknown. [Replay report fields](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).
+
+Local verification passed 110 ordinary Windows Rust tests, three native loopback checks, the isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. A shuffled synthetic fixture verifies an earlier scheduled row can have the latest completion, even across the next group's first due time. The existing dense shape exercises 4,096 groups. Next, stream the replay report to bound memory used during JSON output.
+
+This branch builds on [local summary PR #31](https://github.com/ameenmahmood/network-diagnostics/pull/31). Hosted checks and merge state are tracked on the branch PR.
+
 ## Local summary dispatch timing
 
 Branch `codex/show-summary-dispatch-timing` shares the replay dispatch calculation with the local CLI summary. Each configured target reports the count of valid timed echo API invocations and their nearest-rank p95 lateness. Targets without timing show an unavailable p95. The summary also shows the final elapsed time for a validated stored end record. The [development guide](docs/DEVELOPMENT.md#storage-export-and-privacy) documents the output.
