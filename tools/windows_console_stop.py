@@ -124,6 +124,9 @@ def verify_recording(executable, root, env, session):
                             creationflags=subprocess.CREATE_NO_WINDOW)
     coverage = json.loads(replay.stdout)["coverage"]
     if (coverage["status"] != "recorded_window" or coverage["full_configured_duration"]
+            or coverage["stop_reason"] != "user_stop"
+            or coverage["horizon_ns"] != end["stop_horizon_ns"]
+            or coverage["actual_end_ns"] != end["actual_end_ns"]
             or coverage["missing_due_slots"] != end["missing_due_slots"]):
         raise RuntimeError("replay did not reconcile the shortened recording window")
     return state, end["missing_due_slots"]

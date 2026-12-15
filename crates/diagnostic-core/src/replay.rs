@@ -52,7 +52,9 @@ pub struct TargetCoverage {
 pub enum Coverage {
     Unknown,
     RecordedWindow {
+        stop_reason: String,
         horizon_ns: u64,
+        actual_end_ns: u64,
         full_configured_duration: bool,
         expected_slots_per_target: u64,
         missing_due_slots: u64,
@@ -79,7 +81,9 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
     let coverage = recording
         .end()
         .map_or(Coverage::Unknown, |end| Coverage::RecordedWindow {
+            stop_reason: end.stop_reason.clone(),
             horizon_ns: end.stop_horizon_ns,
+            actual_end_ns: end.actual_end_ns,
             full_configured_duration: end.stop_horizon_ns
                 == config.duration_seconds * 1_000_000_000,
             expected_slots_per_target: end.expected_slots_per_target,

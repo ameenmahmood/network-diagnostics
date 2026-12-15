@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — replay termination evidence
+
+- Include the recorded stop reason and final elapsed time in replay coverage when the recording has a validated end window. The scheduler horizon still determines observation coverage.
+
 ## Unreleased — anomaly detector boundary tests
 
 - Add deterministic fixtures for baseline warm-up, MAD thresholds, recovery, history eviction and clock resets. The fixtures also verify that impaired replies and timeouts cannot advance recovery.

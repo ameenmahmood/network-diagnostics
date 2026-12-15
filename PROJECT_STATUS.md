@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Recorded termination metadata in replay
+
+Branch `codex/replay-termination-metadata` follows the deterministic detector corpus. Replay now includes the validated stop reason and final elapsed time when it can reconcile the recorded window. The scheduler horizon still determines the expected due slots. Legacy recordings without final coverage keep the unknown form. [Replay coverage fields](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).
+
+The ordinary Windows workspace suite passed with 105 tests. Three native loopback tests, the isolated Ctrl+C export/replay smoke, 20 Python helper tests, a debug build, strict Clippy, formatting and documentation also passed. Synthetic CLI cases cover duration completion, user stop, collector error and missing end metadata. The next replay step can distinguish timed echo API submissions from missed or locally unavailable measurements.
+
+The reviewed six-file change `5a95fe2e69e2d6d59926e2b237bc553651a928af` was pushed to the verified origin with a matching remote head and clean working tree. The branch PR tracks its checks. The parent [detector PR #27](https://github.com/ameenmahmood/network-diagnostics/pull/27) merged cleanly as `47fb334294a7bd6b3a189a19bdaf80195ef12ce9`.
+
 ## Deterministic spike detector boundary coverage
 
 Branch `codex/verify-anomaly-baseline` builds on the collector family-order audit merged in [PR #26](https://github.com/ameenmahmood/network-diagnostics/pull/26) as `673dee9c2cd4a69060467fd49ef99169047b39a2`. Five new tests in `crates/diagnostic-core/src/anomaly.rs` check warm-up and strict thresholds, nonzero MAD, three eligible recovery samples, history limits and clock-segment reset. The full detector suite includes the existing route-epoch and zero-MAD vector. No network traffic is needed for these fixtures. [Phase 1 metrics evidence](docs/PHASE_1_VALIDATION.md#acceptance-matrix).
