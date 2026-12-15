@@ -1,5 +1,15 @@
 # Project status and handoff
 
+## Bounded spike threshold calculation
+
+Branch `codex/bound-detector-median-work` computes the median and median absolute deviation using exact selection in one fixed-size buffer. The detector retains its chronological history and threshold policy. The new regression compares both medians against full sorting for all 181 warmed baseline sizes. [Threshold policy](docs/TELEMETRY_SPEC.md#initial-anomaly-policy).
+
+Seven focused detector tests and 113 ordinary Windows Rust tests passed. Native loopback, isolated Ctrl+C, the debug build, strict Clippy and formatting also passed. The comparison checks arithmetic equivalence. End-to-end resource effects remain unmeasured.
+
+The baseline [replay reconciliation PR #37](https://github.com/ameenmahmood/network-diagnostics/pull/37) merged as `14d83f32e5868ffa234532df998accea3dab9775`. Its Windows, Linux, documentation and dependency checks passed. Next, use the detector in offline replay with a versioned, bounded spike summary.
+
+The reviewed detector change `5202af93e480970f22ccbcfafcfecdeb42024384` was pushed to the verified origin with a matching head and a clean tree. The branch PR tracks hosted checks and merge state.
+
 ## Replay coverage reconciliation on sorted slices
 
 Branch `codex/reconcile-coverage-on-slices` reconciles terminal coverage directly from the normalized observation and skipped-range slices. Each target uses its own slices, including empty targets. This removes the temporary observation reference list and preserves the per-target horizon and overlap checks in the [recording contract](docs/RECORDING_REPLAY.md#integrity-and-interpretation).

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — bounded spike threshold calculation
+
+- Compute the detector's exact median and median absolute deviation with one fixed-size scratch buffer.
+
 ## Unreleased — replay coverage reconciliation
 
 - Reconcile each target's coverage directly from its sorted observations and gap ranges, avoiding a temporary list of observation references.
