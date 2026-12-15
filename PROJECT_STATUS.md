@@ -6,7 +6,7 @@ Branch `codex/report-timeout-streaks` adds the longest consecutive ICMP timeout 
 
 Local verification passed 111 ordinary Windows Rust tests, three native loopback checks, the isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. Regression tests cover missing and impaired slots, boundary changes, unknown versus zero, and public CLI output. These are observed ICMP timeout slots. Application outage duration remains unknown.
 
-This branch builds on [replay wire lifetime PR #34](https://github.com/ameenmahmood/network-diagnostics/pull/34). The next step is to locate long timeout streaks on the replay timeline.
+The parent [replay wire lifetime PR #34](https://github.com/ameenmahmood/network-diagnostics/pull/34) merged as `a1b4b8280e75f75c0cb0ef592b9f7c7996dd3248`. The reviewed metric change `b615d55f95bf6fa67e52e582d3d20e0f6d8968cc` was pushed to the verified origin with a matching head and a clean tree. The branch PR tracks hosted checks. The next step is to locate long timeout streaks on the replay timeline.
 
 ## Replay wire data lifetime
 
