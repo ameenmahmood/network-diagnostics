@@ -654,6 +654,13 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
             assert!(!text.contains(source_text));
         }
     }
+    // The first event belongs to t2, which has an observation at slot zero.
+    source["events"][0]["data"]["first_sequence"] = json!(0);
+    fs::write(&input, serde_json::to_vec(&source).unwrap()).unwrap();
+    let rejected = fixture.run(&input);
+    assert!(!rejected.status.success());
+    assert!(rejected.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("gap overlaps an observation"));
     assert!(!fixture.root.join("untouched-runtime").exists());
 }
 

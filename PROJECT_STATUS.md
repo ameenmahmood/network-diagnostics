@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Replay coverage reconciliation on sorted slices
+
+Branch `codex/reconcile-coverage-on-slices` reconciles terminal coverage directly from the normalized observation and skipped-range slices. Each target uses its own slices, including empty targets. This removes the temporary observation reference list and preserves the per-target horizon and overlap checks in the [recording contract](docs/RECORDING_REPLAY.md#integrity-and-interpretation).
+
+Local verification passed 112 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. The multi-target CLI regression covers observed slots, an empty target with gaps, and rejection of a gap overlapping the later target's observation.
+
+The reviewed replay change `06ac818889a333557e85bfcbf29c22b861794b31` was pushed to the verified origin with a matching head and clean working tree. The parent [timeout streak timeline PR #36](https://github.com/ameenmahmood/network-diagnostics/pull/36) and this branch track hosted checks. Phase 1 still needs live route and suspend validation under authorized conditions.
+
 ## Timeout streak timeline
 
 Branch `codex/locate-timeout-streaks` shows the first and last scheduled due times for the longest timeout streak in each raw and filtered view. Ties retain the earliest streak. Missing and zero-length streaks have no window. These times locate observed slots on the session timeline. Actual application outage duration remains unknown. [Replay report fields](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).

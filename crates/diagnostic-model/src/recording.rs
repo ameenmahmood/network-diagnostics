@@ -331,17 +331,21 @@ impl Recording {
         self.gaps.sort_by(|a, b| {
             (&a.target_id, a.first_sequence).cmp(&(&b.target_id, b.first_sequence))
         });
+        // Both slices are sorted by target. Advance past each target as it is reconciled.
+        let mut observations = self.observations.as_slice();
+        let mut gaps = self.gaps.as_slice();
         let mut total_gaps = 0u64;
         for index in 0..self.config.target_count {
             let id = format!("t{index}");
-            let items: Vec<_> = self
-                .observations()
-                .iter()
-                .filter(|v| v.target_id == id)
-                .collect();
+            let (items, remaining) =
+                observations.split_at(observations.partition_point(|v| v.target_id == id));
+            observations = remaining;
+            let (target_gaps, remaining) =
+                gaps.split_at(gaps.partition_point(|v| v.target_id == id));
+            gaps = remaining;
             let mut previous_end = 0;
             let mut missing = 0;
-            for gap in self.gaps.iter().filter(|v| v.target_id == id) {
+            for gap in target_gaps {
                 let end = gap
                     .first_sequence
                     .checked_add(gap.count)
@@ -364,7 +368,7 @@ impl Recording {
             if let Some(end) = &self.end {
                 let expected = end.stop_horizon_ns.div_ceil(interval);
                 require(
-                    items.iter().all(|v| v.sequence < expected) && previous_end <= expected,
+                    items.last().is_none_or(|v| v.sequence < expected) && previous_end <= expected,
                     "records exceed stop horizon",
                 )?;
                 require(
