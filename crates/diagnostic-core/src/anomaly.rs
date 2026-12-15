@@ -22,6 +22,7 @@ pub enum Anomaly {
 #[derive(Default)]
 pub struct Detector {
     history: VecDeque<(u64, f64)>,
+    baseline_threshold_ms: Option<f64>,
     epoch: Option<(u64, u64)>,
     active: bool,
     below: u8,
@@ -53,6 +54,7 @@ impl Detector {
             observation.completed_ns.saturating_sub(*ns) > BASELINE_MAX_AGE_NS
         }) {
             self.history.pop_front();
+            self.baseline_threshold_ms = None;
         }
         let Some(rtt) = observation
             .api_rtt_ms
@@ -63,6 +65,8 @@ impl Detector {
         let provisional = self.history.len() < BASELINE_WARMUP;
         let threshold = if provisional {
             250.0
+        } else if let Some(cached) = self.baseline_threshold_ms {
+            cached
         } else {
             let mut scratch = [0.0; BASELINE_CAPACITY];
             let values = &mut scratch[..self.history.len()];
@@ -73,7 +77,10 @@ impl Detector {
             for value in values.iter_mut() {
                 *value = (*value - center).abs();
             }
-            50.0_f64.max(center + 20.0_f64.max(6.0 * 1.4826 * median_in_place(values)))
+            let threshold =
+                50.0_f64.max(center + 20.0_f64.max(6.0 * 1.4826 * median_in_place(values)));
+            self.baseline_threshold_ms = Some(threshold);
+            threshold
         };
         if rtt > threshold {
             self.active = true;
@@ -90,10 +97,16 @@ impl Detector {
             }
         }
         if !self.active {
-            self.history.push_back((observation.completed_ns, rtt));
-            if self.history.len() > BASELINE_CAPACITY {
-                self.history.pop_front();
+            let evicted = if self.history.len() == BASELINE_CAPACITY {
+                self.history.pop_front()
+            } else {
+                None
+            };
+            // An identical replacement advances time while leaving the RTT sample multiset intact.
+            if evicted.is_none_or(|(_, old_rtt)| old_rtt.to_bits() != rtt.to_bits()) {
+                self.baseline_threshold_ms = None;
             }
+            self.history.push_back((observation.completed_ns, rtt));
         }
         result
     }
@@ -283,6 +296,43 @@ mod tests {
             detector.observe(&changed),
             vec![Anomaly::SchedulingImpaired, Anomaly::ProbeTimeout]
         );
+    }
+
+    #[test]
+    fn baseline_cache_survives_equal_replacements_and_invalidates_on_new_values_and_age() {
+        let mut detector = Detector::default();
+        for sequence in 0..=300 {
+            assert!(
+                detector
+                    .observe(&observation(sequence, Some(100.0)))
+                    .is_empty()
+            );
+        }
+        assert_eq!(detector.baseline_threshold_ms, Some(120.0));
+        assert_eq!(detector.history.front().unwrap().0, 1_000_000_100);
+
+        assert!(detector.observe(&observation(301, Some(70.0))).is_empty());
+        assert_eq!(detector.baseline_threshold_ms, None);
+        for sequence in 302..=600 {
+            assert!(
+                detector
+                    .observe(&observation(sequence, Some(70.0)))
+                    .is_empty()
+            );
+        }
+        assert_eq!(
+            detector.observe(&observation(601, Some(100.0))),
+            spike(90.0, false)
+        );
+        assert_eq!(
+            detector.observe(&observation(602, Some(150.0))),
+            spike(90.0, false)
+        );
+        assert_eq!(detector.baseline_threshold_ms, Some(90.0));
+
+        assert!(detector.observe(&observation(1300, Some(200.0))).is_empty());
+        assert_eq!(detector.baseline_threshold_ms, None);
+        assert!(detector.history.is_empty());
     }
 
     #[test]
