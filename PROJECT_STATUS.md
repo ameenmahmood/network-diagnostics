@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Timeout streak timeline
+
+Branch `codex/locate-timeout-streaks` shows the first and last scheduled due times for the longest timeout streak in each raw and filtered view. Ties retain the earliest streak. Missing and zero-length streaks have no window. These times locate observed slots on the session timeline. Actual application outage duration remains unknown. [Replay report fields](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).
+
+Local verification passed 112 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. The focused fixture covers late completion, equal-length ties, and absent windows. The CLI replay regression confirms the serialized elapsed times.
+
+This branch builds on [timeout streak PR #35](https://github.com/ameenmahmood/network-diagnostics/pull/35). The next step is to review the allocation used during final coverage reconciliation.
+
 ## Longest observed timeout streak
 
 Branch `codex/report-timeout-streaks` adds the longest consecutive ICMP timeout streak per target, route epoch and clock segment to the local summary and replay. Missing slots and other outcomes break streaks. The quality-filtered view also breaks at impaired observations. The metric is unavailable when the group has no eligible replies or timeouts. [Replay report contract](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).

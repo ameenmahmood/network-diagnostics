@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — timeout streak timeline
+
+- Show where the longest observed ICMP timeout streak occurred on the session timeline, using the scheduled due times of its first and last slots.
+
 ## Unreleased — observed echo timeout streaks
 
 - Report the longest consecutive ICMP timeout streak in local summary and replay. Missing slots, other outcomes and changed paths break streaks.
