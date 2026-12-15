@@ -67,6 +67,8 @@ Replay validates the whole recording before emitting JSON. Analysis retains the 
 
 `timeout_comparisons` contains one row per unordered pair of configured targets, up to six rows. Each pair uses session-local IDs. `joint_eligible_slots` counts common scheduled slots where both targets recorded a reply or timeout without a scheduling impairment flag, in the same clock segment. The `outcomes` object counts both replies, either target timing out alone, and both targets timing out. Those four counts sum to the joint total. A pair without joint eligible evidence reports zero joint slots and null outcomes. Single-target recordings produce an empty array.
 
+`excluded_slots` reports slots recorded by only one target, plus slots with a clock mismatch, scheduling impairment or an outcome outside the comparison. When both observations are present, the first applicable exclusion is counted in that order. An explicit skipped range can account for a slot without supplying an observation. `neither_recorded` counts slots where both observations are absent inside a reconciled end window and is null if that window is unknown. For a reconciled recording, eligible and excluded counts add up to the expected due slots for each pair.
+
 Matching refers to the scheduled slot. Actual invocation times can differ, and the selected routes can change or share infrastructure. Joint ICMP timeouts leave both the location of the problem and application packet loss unresolved.
 
 ## Replay latency spike evidence

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — paired timeout slot exclusions
+
+- Show why scheduled slots were excluded from pairwise timeout outcomes and count slots with neither observation when the end window is verified.
+
 ## Unreleased — paired ICMP timeout evidence
 
 - Compare replies and timeouts across configured targets at matching scheduled slots in offline replay.
