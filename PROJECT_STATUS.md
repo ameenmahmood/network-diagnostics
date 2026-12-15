@@ -6,7 +6,7 @@ Branch `codex/reconcile-coverage-on-slices` reconciles terminal coverage directl
 
 Local verification passed 112 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. The multi-target CLI regression covers observed slots, an empty target with gaps, and rejection of a gap overlapping the later target's observation.
 
-The parent [timeout streak timeline PR #36](https://github.com/ameenmahmood/network-diagnostics/pull/36) and this branch track hosted checks. Phase 1 still needs live route and suspend validation under authorized conditions.
+The reviewed replay change `06ac818889a333557e85bfcbf29c22b861794b31` was pushed to the verified origin with a matching head and clean working tree. The parent [timeout streak timeline PR #36](https://github.com/ameenmahmood/network-diagnostics/pull/36) and this branch track hosted checks. Phase 1 still needs live route and suspend validation under authorized conditions.
 
 ## Timeout streak timeline
 
