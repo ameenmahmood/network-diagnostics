@@ -53,6 +53,8 @@ class WindowsCounters:
         self.kernel.GetProcessTimes.argtypes = [ctypes.c_void_p] + [
             ctypes.POINTER(ctypes.c_uint64)] * 4
         self.kernel.GetProcessTimes.restype = ctypes.c_int
+        self.kernel.GetProcessHandleCount.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+        self.kernel.GetProcessHandleCount.restype = ctypes.c_int
         self.errors = set()
         self.handle = self.kernel.OpenProcess(0x1000, False, pid)
         if not self.handle:
@@ -80,6 +82,15 @@ class WindowsCounters:
             self.errors.add(ctypes.get_last_error())
             return None
         return (values[2].value + values[3].value) / 10_000_000
+
+    def handle_count(self):
+        if not self.handle:
+            return None
+        value = ctypes.c_uint32()
+        if not self.kernel.GetProcessHandleCount(self.handle, ctypes.byref(value)):
+            self.errors.add(ctypes.get_last_error())
+            return None
+        return value.value
 
     def close(self):
         if self.handle:
@@ -112,7 +123,7 @@ def artifact_bytes(root):
     return total
 
 
-def measure(command, label, root, env):
+def measure(command, label, root, env, *, sample_interval=SAMPLE_SECONDS, observe=None):
     output = root / f"{label}.stdout.json"
     error = root / f"{label}.stderr.txt"
     maxima = {}
@@ -128,7 +139,7 @@ def measure(command, label, root, env):
             counters = WindowsCounters(child.pid)
             try:
                 while True:
-                    memory = counters.memory()
+                    memory = counters.memory() if sample_interval is not None else None
                     if memory is not None:
                         samples += 1
                         for name, value in memory.items():
@@ -136,12 +147,26 @@ def measure(command, label, root, env):
                     output_limited = output.stat().st_size + error.stat().st_size > MAX_OUTPUT_BYTES
                     if child.poll() is not None:
                         break
-                    timed_out = time.perf_counter() - start > TIMEOUT_SECONDS
+                    elapsed = time.perf_counter() - start
+                    remaining = TIMEOUT_SECONDS - elapsed
+                    timed_out = remaining <= 0
                     if timed_out or output_limited:
-                        child.kill()  # Only this owned offline synthetic child.
+                        child.kill()  # Only the process created above.
                         child.wait()
                         break
-                    time.sleep(SAMPLE_SECONDS)
+                    if observe is not None:
+                        observe(elapsed, counters, memory)
+                    if sample_interval is None:
+                        # The control waits without periodic memory/handle queries.
+                        try:
+                            child.wait(timeout=remaining)
+                        except subprocess.TimeoutExpired:
+                            timed_out = True
+                            child.kill()
+                            child.wait()
+                        output_limited = output.stat().st_size + error.stat().st_size > MAX_OUTPUT_BYTES
+                        break
+                    time.sleep(min(sample_interval, remaining))
                 cpu = counters.cpu_seconds()
             finally:
                 if child.poll() is None:
