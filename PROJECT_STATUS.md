@@ -6,7 +6,7 @@ Branch `codex/compare-recorded-target-timeouts` compares recorded replies and ti
 
 Local verification passed 118 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. The synthetic CLI case covers both timeout directions, joint timeouts, missing rows, clock mismatches, excluded impairment and unreachable outcomes, and a target with no observations.
 
-The parent [established-baseline coverage PR #44](https://github.com/ameenmahmood/network-diagnostics/pull/44) merged as `155edfb2b59d2c9f16b51953097aa0ef44239aae`. Next, show why recorded slots were excluded from a pair.
+The parent [established-baseline coverage PR #44](https://github.com/ameenmahmood/network-diagnostics/pull/44) merged as `155edfb2b59d2c9f16b51953097aa0ef44239aae`. The reviewed change `fe7119cc51943fdd3b12639931018b626f657ac8` was pushed with a matching remote head and a clean tree. The branch PR tracks hosted checks. Next, show why recorded slots were excluded from a pair.
 
 ## Established-baseline reply coverage
 
