@@ -45,6 +45,8 @@ pub struct TargetCoverage {
     pub recorded_observations: usize,
     pub api_submitted_observations: usize,
     pub explicit_gap_slots: u64,
+    pub timed_echo_invocations: usize,
+    pub dispatch_lateness_p95_ms: Option<f64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -104,6 +106,20 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
             let boundary = gaps.partition_point(|gap| gap.target_id == target_id);
             let (target_gaps, remaining) = gaps.split_at(boundary);
             gaps = remaining;
+            // The validated recording bounds dispatch at or after its due time.
+            // An invocation can have a timestamp even if the API rejected it.
+            let mut lateness_ns: Vec<_> = target_observations
+                .iter()
+                .filter_map(|item| item.dispatched_ns.map(|ns| ns - item.scheduled_due_ns))
+                .collect();
+            let timed_echo_invocations = lateness_ns.len();
+            let dispatch_lateness_p95_ms = if timed_echo_invocations == 0 {
+                None
+            } else {
+                let rank = (95 * timed_echo_invocations).div_ceil(100) - 1;
+                let (_, ns, _) = lateness_ns.select_nth_unstable(rank);
+                Some(*ns as f64 / 1_000_000.0)
+            };
             TargetCoverage {
                 target_id,
                 expected_due_slots,
@@ -113,6 +129,8 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
                     .filter(|item| item.send_state == SendState::ApiSubmitted)
                     .count(),
                 explicit_gap_slots: target_gaps.iter().map(|gap| gap.count).sum(),
+                timed_echo_invocations,
+                dispatch_lateness_p95_ms,
             }
         })
         .collect();

@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Per-target dispatch timing in replay
+
+Branch `codex/replay-dispatch-timing` follows the termination evidence merged in [PR #28](https://github.com/ameenmahmood/network-diagnostics/pull/28) as `bf7ee4bf185ad9f4200d0d56b218d8acd0528bad`. Replay adds a per-target count of timed echo API invocations and a nearest-rank p95 delay from the scheduled due time. The count can include rejected API calls and the p95 is null with no timed samples. [Replay coverage fields](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).
+
+Local validation passed 106 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy and formatting. Synthetic replay covers exact p95 with permuted input and a rejected API submission. The next clock step is to verify how sustained UTC deviation affects the current monotonic clock segment.
+
 ## Recorded termination metadata in replay
 
 Branch `codex/replay-termination-metadata` follows the deterministic detector corpus. Replay now includes the validated stop reason and final elapsed time when it can reconcile the recorded window. The scheduler horizon still determines the expected due slots. Legacy recordings without final coverage keep the unknown form. [Replay coverage fields](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).

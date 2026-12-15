@@ -51,6 +51,8 @@ When replay reconciles a recorded window, `coverage.stop_reason` carries the val
 
 `target_coverage` contains one row for each configured target, up to four. Rows use session-local IDs such as `t0`. `recorded_observations` includes recorded local outcomes such as unavailable targets. `api_submitted_observations` counts only records marked `api_submitted`. `explicit_gap_slots` counts slots represented by skipped-range events. For a reconciled window, recorded observations plus explicit gaps equal `expected_due_slots` for each target. If the end record is absent, expected slots are null and explicit gaps describe only the gap events present in the input. A target can therefore have zero observations and still have known gaps.
 
+`timed_echo_invocations` counts records with an echo API invocation timestamp, including local submission failures. `dispatch_lateness_p95_ms` is the nearest-rank 95th percentile of elapsed time from scheduled due time to that invocation for the target. It is null when there are no timestamped invocations. This is scheduler evidence. Echo RTT and application traffic have separate timing.
+
 Existing `coverage` and `groups` fields retain their meanings. The input recording format remains v1. Consumers that check the analysis version can accept `icmp-summary-v2` to read the two additional fields. API submission and coverage describe the collector's evidence. Application loss and root cause require further evidence.
 
 ## Verification
