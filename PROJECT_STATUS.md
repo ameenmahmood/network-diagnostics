@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Collector handle audit by address family order
+
+Branch `codex/compare-collector-handle-order` starts from synchronized main `3650740cfe8740f2bb06d7248e0e468bdff6744b`, the [PR #25](https://github.com/ameenmahmood/network-diagnostics/pull/25) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49450213009) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49450212900).
+
+Four fresh processes on Windows build 26300 ran the collector audit in both family orders. Each process gained two handles after its first echo and two after its second echo. Counts held through the next eight echoes. The address-family order did not change that pattern. The handle types and the link to the full recorder's later variation remain open. [Audit procedure and observations](docs/ROUTE_SHUTDOWN.md#windows-collector-handle-audit).
+
+Local checks passed 100 ordinary Rust tests, three native loopback checks, four isolated audit runs, 20 Python helper tests, strict Clippy, formatting and documentation. The change only affects the optional audit and evidence. The next Phase 1 work can advance deterministic anomaly baseline and recovery coverage.
+
 ## Windows collector handle ownership audit
 
 Branch `codex/audit-windows-handle-lifetimes` starts from synchronized main `9587cc42e2b702ce07cf184d8ee8ed000a11144e`, the [PR #24](https://github.com/ameenmahmood/network-diagnostics/pull/24) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49444780501) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49444780358).
