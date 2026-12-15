@@ -8,6 +8,8 @@ Four fresh processes on Windows build 26300 ran the collector audit in both fami
 
 Local checks passed 100 ordinary Rust tests, three native loopback checks, four isolated audit runs, 20 Python helper tests, strict Clippy, formatting and documentation. The change only affects the optional audit and evidence. The next Phase 1 work can advance deterministic anomaly baseline and recovery coverage.
 
+The reviewed five-file change `18286b2f0aa180619b715566982ad192a961bfed` was pushed to the verified public origin. The remote head matched and the working tree was clean. Final CI and merge state are tracked on the branch PR.
+
 ## Windows collector handle ownership audit
 
 Branch `codex/audit-windows-handle-lifetimes` starts from synchronized main `9587cc42e2b702ce07cf184d8ee8ed000a11144e`, the [PR #24](https://github.com/ameenmahmood/network-diagnostics/pull/24) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49444780501) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49444780358).
