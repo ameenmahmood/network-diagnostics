@@ -62,6 +62,8 @@ Within each summary group, the longest timeout streak counts consecutive schedul
 
 The local summary and replay use the same spike analysis. Each group shows eligible reply, provisional crossing, established-baseline crossing and crossing cluster counts. If a crossing occurred, the summary shows the peak RTT, its applied threshold, and elapsed completion time. The summary also shows the bounds of the largest cluster when it contains multiple crossings. A group without eligible replies shows unavailable spike evidence. [Spike analysis fields](RECORDING_REPLAY.md#replay-latency-spike-evidence).
 
+The baseline evaluation count gives the number of replies tested against an established threshold, including those without a crossing.
+
 Runtime DB: `%LOCALAPPDATA%\NetworkDiagnostic\data\sessions.sqlite`. An exclusive OS file lock prevents concurrent monitor/configuration/maintenance writers from recovering each other's sessions. Local access uses inherited user-local filesystem permissions, not app-provided encryption. Abandoned Running sessions become Interrupted on the next monitor or maintenance/configuration start under that lock. History/summary/export/status open read-only and do not migrate/recover; summaries/exports use consistent read snapshots.
 
 Defaults: seven-day retention and 512 MiB storage budget. Configure 1–365 days and 16–8192 MiB; settings persist and apply at idle maintenance/startup. One startup step removes at most 256 expired observation/event rows and requests at most 64 reclaimed pages. `purging` sessions resume after restart and cannot be exported as intact. Use additional bounded idle steps when needed:

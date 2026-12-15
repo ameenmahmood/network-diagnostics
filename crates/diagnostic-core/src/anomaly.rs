@@ -28,11 +28,17 @@ pub struct Detector {
     below: u8,
 }
 
+struct LatencyEvaluation {
+    rtt_ms: f64,
+    threshold_ms: f64,
+    provisional: bool,
+    crossed: bool,
+}
+
 impl Detector {
     /// Observe a completion for this target. Segment and route IDs advance as
     /// probes are admitted, while completions can arrive out of order.
     pub fn observe(&mut self, observation: &ProbeObservation) -> Vec<Anomaly> {
-        let epoch = (observation.segment_id, observation.route_epoch);
         let mut result = Vec::new();
         if observation.scheduling_impaired {
             result.push(Anomaly::SchedulingImpaired);
@@ -40,15 +46,29 @@ impl Detector {
         if observation.outcome == Outcome::Timeout {
             result.push(Anomaly::ProbeTimeout);
         }
+        if let Some(eval) = self
+            .evaluate_latency(observation)
+            .filter(|eval| eval.crossed)
+        {
+            result.push(Anomaly::LatencySpike {
+                threshold_ms: eval.threshold_ms,
+                provisional: eval.provisional,
+            });
+        }
+        result
+    }
+
+    fn evaluate_latency(&mut self, observation: &ProbeObservation) -> Option<LatencyEvaluation> {
+        let epoch = (observation.segment_id, observation.route_epoch);
         if self.epoch.is_some_and(|current| epoch < current) {
-            return result;
+            return None;
         }
         if self.epoch != Some(epoch) {
             *self = Self::default();
             self.epoch = Some(epoch);
         }
         if observation.scheduling_impaired {
-            return result;
+            return None;
         }
         while self.history.front().is_some_and(|(ns, _)| {
             observation.completed_ns.saturating_sub(*ns) > BASELINE_MAX_AGE_NS
@@ -56,12 +76,9 @@ impl Detector {
             self.history.pop_front();
             self.baseline_threshold_ms = None;
         }
-        let Some(rtt) = observation
+        let rtt = observation
             .api_rtt_ms
-            .filter(|r| r.is_finite() && *r >= 0.0)
-        else {
-            return result;
-        };
+            .filter(|r| r.is_finite() && *r >= 0.0)?;
         let provisional = self.history.len() < BASELINE_WARMUP;
         let threshold = if provisional {
             250.0
@@ -82,13 +99,10 @@ impl Detector {
             self.baseline_threshold_ms = Some(threshold);
             threshold
         };
-        if rtt > threshold {
+        let crossed = rtt > threshold;
+        if crossed {
             self.active = true;
             self.below = 0;
-            result.push(Anomaly::LatencySpike {
-                threshold_ms: threshold,
-                provisional,
-            });
         } else if self.active {
             self.below += 1;
             if self.below >= 3 {
@@ -108,13 +122,19 @@ impl Detector {
             }
             self.history.push_back((observation.completed_ns, rtt));
         }
-        result
+        Some(LatencyEvaluation {
+            rtt_ms: rtt,
+            threshold_ms: threshold,
+            provisional,
+            crossed,
+        })
     }
 }
 
 #[derive(Debug, Serialize)]
 pub struct LatencySpikes {
     pub evaluated_replies: usize,
+    pub baseline_evaluated_replies: usize,
     pub provisional_crossings: usize,
     pub baseline_crossings: usize,
     pub peak_crossing: Option<SpikeCrossing>,
@@ -144,12 +164,10 @@ pub fn summarize_latency_spikes(observations: &[ProbeObservation]) -> Option<Lat
         .iter()
         .filter(|item| item.outcome == Outcome::Reply && !item.scheduling_impaired)
         .collect();
-    if replies.is_empty() {
-        return None;
-    }
     replies.sort_unstable_by_key(|item| (item.completed_ns, item.sequence));
     let mut summary = LatencySpikes {
-        evaluated_replies: replies.len(),
+        evaluated_replies: 0,
+        baseline_evaluated_replies: 0,
         provisional_crossings: 0,
         baseline_crossings: 0,
         peak_crossing: None,
@@ -159,19 +177,18 @@ pub fn summarize_latency_spikes(observations: &[ProbeObservation]) -> Option<Lat
     let mut detector = Detector::default();
     let mut current_cluster: Option<SpikeCluster> = None;
     for reply in replies {
-        let anomalies = detector.observe(reply);
+        let Some(eval) = detector.evaluate_latency(reply) else {
+            continue;
+        };
+        summary.evaluated_replies += 1;
+        if !eval.provisional {
+            summary.baseline_evaluated_replies += 1;
+        }
         if !detector.active {
             current_cluster = None;
         }
-        for anomaly in anomalies {
-            let Anomaly::LatencySpike {
-                threshold_ms,
-                provisional,
-            } = anomaly
-            else {
-                continue;
-            };
-            if provisional {
+        if eval.crossed {
+            if eval.provisional {
                 summary.provisional_crossings += 1;
             } else {
                 summary.baseline_crossings += 1;
@@ -201,23 +218,22 @@ pub fn summarize_latency_spikes(observations: &[ProbeObservation]) -> Option<Lat
             {
                 summary.largest_crossing_cluster = Some(*cluster);
             }
-            let api_rtt_ms = reply.api_rtt_ms.expect("validated reply has RTT");
             if summary
                 .peak_crossing
                 .as_ref()
-                .is_none_or(|peak| api_rtt_ms > peak.api_rtt_ms)
+                .is_none_or(|peak| eval.rtt_ms > peak.api_rtt_ms)
             {
                 summary.peak_crossing = Some(SpikeCrossing {
                     sequence: reply.sequence,
                     completed_ns: reply.completed_ns,
-                    api_rtt_ms,
-                    threshold_ms,
-                    provisional,
+                    api_rtt_ms: eval.rtt_ms,
+                    threshold_ms: eval.threshold_ms,
+                    provisional: eval.provisional,
                 });
             }
         }
     }
-    Some(summary)
+    (summary.evaluated_replies > 0).then_some(summary)
 }
 
 fn median_in_place(values: &mut [f64]) -> f64 {

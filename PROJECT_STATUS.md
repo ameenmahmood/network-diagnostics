@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Established-baseline reply coverage
+
+Branch `codex/report-established-spike-exposure` counts the replies evaluated against an established spike threshold in local summary and replay. It distinguishes a clean warmed baseline from a group that stopped recording during warm-up. The live anomaly event format stays stable. [Replay evidence](docs/RECORDING_REPLAY.md#replay-latency-spike-evidence).
+
+Local verification passed 117 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. The shared replay and stored fixture verifies both warmed and warm-up-only counts.
+
+The reviewed change `6210c9b31a8706840a60c2e8b78ebce8bcd32da8` was pushed with a matching remote head and a clean tree. The parent [threshold reuse PR #43](https://github.com/ameenmahmood/network-diagnostics/pull/43) and the branch PR track hosted checks. Native suspend, route variation and long-running observer effects remain Phase 1 gates.
+
 ## Reuse unchanged spike thresholds
 
 Branch `codex/reuse-identical-spike-thresholds` reuses a warmed threshold while the baseline RTT values stay identical. Expiry, new values and path or clock changes refresh it. The chronological timestamps still advance on equal replacements. [Detector policy](docs/TELEMETRY_SPEC.md#initial-anomaly-policy).
