@@ -422,6 +422,29 @@ fn summary(store: &Store, session: &str) -> AppResult<()> {
                 streak(&raw),
                 streak(&filtered)
             );
+            match diagnostic_core::anomaly::summarize_latency_spikes(&items) {
+                Some(spikes) => {
+                    println!(
+                        "  latency spike crossings: eligible replies={} provisional={} baseline={}",
+                        spikes.evaluated_replies,
+                        spikes.provisional_crossings,
+                        spikes.baseline_crossings
+                    );
+                    if let Some(peak) = spikes.peak_crossing {
+                        let completed = std::time::Duration::from_nanos(peak.completed_ns);
+                        let stage = if peak.provisional {
+                            "provisional"
+                        } else {
+                            "baseline"
+                        };
+                        println!(
+                            "  peak crossing: slot={} RTT={} ms threshold={} ms completed={completed:?} ({stage})",
+                            peak.sequence, peak.api_rtt_ms, peak.threshold_ms
+                        );
+                    }
+                }
+                None => println!("  latency spike evidence unavailable (no eligible replies)"),
+            }
         }
     }
     println!(

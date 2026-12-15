@@ -745,6 +745,35 @@ fn replay_recomputes_spikes_in_completion_order_and_resets_between_groups() {
     fs::write(&input, serde_json::to_vec(&source).unwrap()).unwrap();
     assert_eq!(cli_ok(fixture.run(&input)), output);
     assert!(!fixture.root.join("untouched-runtime").exists());
+
+    let active = fixture.root.join("spike-summary");
+    let mut local = Store::open(&active.join("NetworkDiagnostic/data").join(DB)).unwrap();
+    let mut header = store.header("synthetic-source").unwrap();
+    header.config.duration_seconds = 130;
+    local.create_session(&header, 1).unwrap();
+    let observations: Vec<ProbeObservation> =
+        serde_json::from_value(source["observations"].clone()).unwrap();
+    local
+        .write_batch(&header.session_id, &observations)
+        .unwrap();
+    local.finish(&header.session_id, "completed").unwrap();
+    let summary = cli_ok(
+        cli(&active)
+            .args(["summary", &header.session_id])
+            .output()
+            .unwrap(),
+    );
+    let summary = std::str::from_utf8(&summary).unwrap();
+    assert!(summary.contains("eligible replies=123 provisional=0 baseline=2"));
+    assert!(
+        summary.contains("slot=122 RTT=200 ms threshold=50 ms completed=122.0000001s (baseline)")
+    );
+    assert!(summary.contains("eligible replies=1 provisional=1 baseline=0"));
+    assert!(
+        summary
+            .contains("slot=124 RTT=251 ms threshold=250 ms completed=124.0000001s (provisional)")
+    );
+    assert!(summary.contains("latency spike evidence unavailable (no eligible replies)"));
 }
 
 #[test]
