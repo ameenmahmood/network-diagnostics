@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — collector handle audit in both family orders
+
+- Sample handles before and after warm-up and run the collector audit with either address family first. The observed handle increases followed the first two echoes in both orders.
+
 ## Unreleased — Windows collector handle ownership
 
 - Check for a successful IPv4 event creation before assigning its cleanup owner. Add a repeatable Windows experiment that samples handle counts after individual route and loopback operations.
