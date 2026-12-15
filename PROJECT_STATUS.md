@@ -6,7 +6,7 @@ Branch `codex/explain-excluded-timeout-slots` counts the reasons recorded slots 
 
 The targeted CLI fixture verifies one-sided observations, both missing, clock mismatches, scheduling impairment and other outcomes. It checks each pair with unknown and reconciled end coverage. The local suite passed 118 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation.
 
-The parent [paired timeout PR #45](https://github.com/ameenmahmood/network-diagnostics/pull/45) and the branch PR track hosted checks. Next, locate the longest sequence of jointly observed ICMP timeouts.
+The reviewed change `5ad43a69496af05c9ce986ef45f8bc6480d02c20` was pushed to the verified origin with a matching head and a clean tree. The parent [paired timeout PR #45](https://github.com/ameenmahmood/network-diagnostics/pull/45) and the branch PR track hosted checks. Next, locate the longest sequence of jointly observed ICMP timeouts.
 
 ## Paired ICMP timeout evidence in replay
 
