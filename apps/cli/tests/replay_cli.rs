@@ -566,11 +566,14 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
     ]);
     let expected_targets = json!([
         {"target_id": "t0", "expected_due_slots": 2, "recorded_observations": 2,
-         "api_submitted_observations": 2, "explicit_gap_slots": 0},
+         "api_submitted_observations": 2, "explicit_gap_slots": 0,
+         "timed_echo_invocations": 2, "dispatch_lateness_p95_ms": 0.0},
         {"target_id": "t1", "expected_due_slots": 2, "recorded_observations": 0,
-         "api_submitted_observations": 0, "explicit_gap_slots": 2},
+         "api_submitted_observations": 0, "explicit_gap_slots": 2,
+         "timed_echo_invocations": 0, "dispatch_lateness_p95_ms": null},
         {"target_id": "t2", "expected_due_slots": 2, "recorded_observations": 1,
-         "api_submitted_observations": 0, "explicit_gap_slots": 1}
+         "api_submitted_observations": 0, "explicit_gap_slots": 1,
+         "timed_echo_invocations": 0, "dispatch_lateness_p95_ms": null}
     ]);
     let input = fixture.root.join("target-coverage.json");
     for stop_reason in [Some("user_stop"), Some("collector_error"), None] {
@@ -611,6 +614,49 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
             assert!(!text.contains(source_text));
         }
     }
+    assert!(!fixture.root.join("untouched-runtime").exists());
+}
+
+#[test]
+fn replay_dispatch_lateness_uses_nearest_rank_and_includes_rejected_invocations() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    let mut bytes = Vec::new();
+    store
+        .export_json("synthetic-source", &mut bytes, false)
+        .unwrap();
+    let mut source: Value = serde_json::from_slice(&bytes).unwrap();
+    source["header"]["duration_seconds"] = json!(20);
+    source["events"] = json!([]);
+    let template = source["observations"][0].clone();
+    let items = (0..20u64)
+        .rev()
+        .map(|sequence| {
+            let mut item = template.clone();
+            let due_ns = sequence * 1_000_000_000;
+            let dispatch_ns = due_ns + sequence * 1_000_000;
+            item["sequence"] = json!(sequence);
+            item["scheduled_due_ns"] = json!(due_ns);
+            item["dispatched_ns"] = json!(dispatch_ns);
+            item["completed_ns"] = json!(dispatch_ns + 100);
+            if sequence == 19 {
+                item["outcome"] = json!("local_error");
+                item["api_rtt_ms"] = Value::Null;
+                item["send_state"] = json!("submission_failed");
+            }
+            item
+        })
+        .collect();
+    source["observations"] = Value::Array(items);
+    let input = fixture.root.join("dispatch-lateness.json");
+    fs::write(&input, serde_json::to_vec(&source).unwrap()).unwrap();
+    let output = cli_ok(fixture.run(&input));
+    let report: Value = serde_json::from_slice(&output).unwrap();
+    let target = &report["target_coverage"][0];
+    assert_eq!(target["api_submitted_observations"], 19);
+    assert_eq!(target["timed_echo_invocations"], 20);
+    assert_eq!(target["dispatch_lateness_p95_ms"], 18.0);
+    assert_eq!(report["coverage"], json!({"status": "unknown"}));
     assert!(!fixture.root.join("untouched-runtime").exists());
 }
 

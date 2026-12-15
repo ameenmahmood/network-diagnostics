@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — per-target replay dispatch timing
+
+- Replay reports the count of timed echo invocations and p95 scheduler lateness per target, including timing for rejected API submissions.
+
 ## Unreleased — replay termination evidence
 
 - Include the recorded stop reason and final elapsed time in replay coverage when the recording has a validated end window. The scheduler horizon still determines observation coverage.
