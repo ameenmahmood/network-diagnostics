@@ -491,6 +491,8 @@ fn actual_exports_round_trip_and_replay_never_echoes_sensitive_metadata() {
         assert_eq!(parsed["provenance"], "replay");
         assert_eq!(parsed["reported_source_provenance"], "synthetic");
         assert_eq!(parsed["coverage"]["full_configured_duration"], true);
+        assert_eq!(parsed["coverage"]["stop_reason"], "duration");
+        assert_eq!(parsed["coverage"]["actual_end_ns"], 5_000_000_000u64);
         summaries.push(parsed["groups"].clone());
     }
     assert_eq!(summaries[0], summaries[1]);
@@ -556,9 +558,9 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
         {"monotonic_ns": 2_000_000_000u64, "kind": "skipped_range", "data": {
             "target_id": "t1", "first_sequence": 0, "count": 2, "reason": "collector_wake_gap"
         }},
-        {"monotonic_ns": 2_000_000_000u64, "kind": "session_end", "data": {
+        {"monotonic_ns": 2_150_000_000u64, "kind": "session_end", "data": {
             "stop_reason": "user_stop", "stop_horizon_ns": 2_000_000_000u64,
-            "actual_end_ns": 2_000_000_000u64, "expected_slots_per_target": 2,
+            "actual_end_ns": 2_150_000_000u64, "expected_slots_per_target": 2,
             "missing_due_slots": 3, "coverage_complete": false
         }}
     ]);
@@ -571,9 +573,11 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
          "api_submitted_observations": 0, "explicit_gap_slots": 1}
     ]);
     let input = fixture.root.join("target-coverage.json");
-    for has_end in [true, false] {
+    for stop_reason in [Some("user_stop"), Some("collector_error"), None] {
         let mut expected = expected_targets.clone();
-        if !has_end {
+        if let Some(reason) = stop_reason {
+            source["events"][2]["data"]["stop_reason"] = json!(reason);
+        } else {
             source["events"].as_array_mut().unwrap().pop().unwrap();
             for target in expected.as_array_mut().unwrap() {
                 target["expected_due_slots"] = Value::Null;
@@ -588,10 +592,13 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
             json!({"planned_duration_seconds": 5, "interval_ms": 1000, "timeout_ms": 500})
         );
         assert_eq!(report["target_coverage"], expected);
-        if has_end {
+        if let Some(reason) = stop_reason {
             assert_eq!(report["coverage"]["status"], "recorded_window");
             assert_eq!(report["coverage"]["full_configured_duration"], false);
             assert_eq!(report["coverage"]["missing_due_slots"], 3);
+            assert_eq!(report["coverage"]["stop_reason"], reason);
+            assert_eq!(report["coverage"]["horizon_ns"], 2_000_000_000u64);
+            assert_eq!(report["coverage"]["actual_end_ns"], 2_150_000_000u64);
         } else {
             assert_eq!(report["coverage"], json!({"status": "unknown"}));
         }
