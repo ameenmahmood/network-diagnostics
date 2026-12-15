@@ -6,7 +6,7 @@ Branch `codex/show-local-latency-spikes` shares the offline detector summary bet
 
 Local verification passed 114 ordinary Windows Rust tests, three native loopback checks, the isolated Ctrl+C smoke, debug build, strict Clippy, formatting and documentation. The same synthetic observations are exported to replay and written to an isolated database to verify parity across both normal CLI entry points.
 
-The parent [offline spike evidence PR #39](https://github.com/ameenmahmood/network-diagnostics/pull/39) and the branch PR track hosted checks. Next, verify the live detector when an old route or clock segment returns a late completion.
+The parent [offline spike evidence PR #39](https://github.com/ameenmahmood/network-diagnostics/pull/39) merged as `116bd741900cce717f3d2f380e4bb378a14d55c9`. The reviewed local summary change `05a85808a8169e2b4758c954f20d596868816885` was pushed with a matching remote head and a clean tree. The branch PR tracks hosted checks. Next, verify the live detector when an old route or clock segment returns a late completion.
 
 ## Recomputed latency spike evidence in replay
 
