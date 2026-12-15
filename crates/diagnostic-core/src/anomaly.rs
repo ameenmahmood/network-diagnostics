@@ -89,6 +89,14 @@ impl Detector {
 mod tests {
     use super::*;
     use crate::statistics::tests::observation;
+
+    fn spike(threshold_ms: f64, provisional: bool) -> Vec<Anomaly> {
+        vec![Anomaly::LatencySpike {
+            threshold_ms,
+            provisional,
+        }]
+    }
+
     #[test]
     fn baseline_excludes_current_spike_freezes_and_resets_on_route_change() {
         let mut detector = Detector::default();
@@ -113,5 +121,143 @@ mod tests {
             detector.observe(&changed),
             vec![Anomaly::SchedulingImpaired, Anomaly::ProbeTimeout]
         );
+    }
+
+    #[test]
+    fn candidate_uses_preceding_replies_and_strict_thresholds() {
+        let mut detector = Detector::default();
+        for sequence in 0..119 {
+            assert!(
+                detector
+                    .observe(&observation(sequence, Some(10.0)))
+                    .is_empty()
+            );
+        }
+        assert_eq!(
+            detector.observe(&observation(119, Some(251.0))),
+            spike(250.0, true)
+        );
+        assert!(detector.observe(&observation(120, Some(250.0))).is_empty());
+        assert_eq!(detector.history.len(), 119);
+        assert!(detector.observe(&observation(121, Some(10.0))).is_empty());
+        assert!(detector.observe(&observation(122, Some(10.0))).is_empty());
+        assert_eq!(detector.history.len(), 120);
+        assert!(detector.observe(&observation(123, Some(50.0))).is_empty());
+        assert_eq!(
+            detector.observe(&observation(124, Some(50.01))),
+            spike(50.0, false)
+        );
+    }
+
+    #[test]
+    fn nonzero_mad_uses_even_medians_and_excludes_the_current_candidate() {
+        let mut detector = Detector::default();
+        for sequence in 0..120 {
+            let rtt = if sequence % 2 == 0 { 30.0 } else { 50.0 };
+            assert!(
+                detector
+                    .observe(&observation(sequence, Some(rtt)))
+                    .is_empty()
+            );
+        }
+        // Median RTT 40 ms, median absolute deviation 10 ms.
+        let expected = 128.956_f64;
+        let result = detector.observe(&observation(120, Some(expected + 0.01)));
+        let [
+            Anomaly::LatencySpike {
+                threshold_ms,
+                provisional: false,
+            },
+        ] = result.as_slice()
+        else {
+            panic!("expected a mature MAD spike, got {result:?}");
+        };
+        assert!((threshold_ms - expected).abs() < 0.000_001);
+        assert!(
+            detector
+                .observe(&observation(121, Some(expected - 0.01)))
+                .is_empty()
+        );
+        assert_eq!(detector.history.len(), 120);
+    }
+
+    #[test]
+    fn recovery_counts_three_eligible_samples_and_a_new_crossing_resets_progress() {
+        let mut detector = Detector::default();
+        for sequence in 0..120 {
+            detector.observe(&observation(sequence, Some(10.0)));
+        }
+        assert_eq!(
+            detector.observe(&observation(120, Some(80.0))),
+            spike(50.0, false)
+        );
+        assert!(detector.observe(&observation(121, Some(40.0))).is_empty());
+        assert_eq!(
+            detector.observe(&observation(122, None)),
+            vec![Anomaly::ProbeTimeout]
+        );
+        let mut impaired = observation(123, Some(40.0));
+        impaired.scheduling_impaired = true;
+        assert_eq!(
+            detector.observe(&impaired),
+            vec![Anomaly::SchedulingImpaired]
+        );
+        assert_eq!(detector.below, 1);
+        assert!(detector.observe(&observation(124, Some(40.0))).is_empty());
+        assert_eq!(detector.below, 2);
+        assert_eq!(
+            detector.observe(&observation(125, Some(80.0))),
+            spike(50.0, false)
+        );
+        assert_eq!(detector.below, 0);
+        for sequence in 126..128 {
+            assert!(
+                detector
+                    .observe(&observation(sequence, Some(45.0)))
+                    .is_empty()
+            );
+            assert!(detector.active);
+            assert_eq!(detector.history.len(), 120);
+        }
+        assert!(detector.observe(&observation(128, Some(35.0))).is_empty());
+        assert!(!detector.active);
+        assert_eq!(detector.history.back(), Some(&(128_000_000_100, 35.0)));
+        assert_eq!(detector.history.len(), 121);
+    }
+
+    #[test]
+    fn age_limit_keeps_exactly_ten_minutes_and_segment_changes_reset_the_baseline() {
+        let mut detector = Detector::default();
+        for sequence in 0..120 {
+            detector.observe(&observation(sequence, Some(10.0)));
+        }
+        assert_eq!(
+            detector.observe(&observation(600, Some(100.0))),
+            spike(50.0, false)
+        );
+        assert_eq!(
+            detector.observe(&observation(601, Some(251.0))),
+            spike(250.0, true)
+        );
+        let mut next_segment = observation(602, Some(100.0));
+        next_segment.segment_id = 1;
+        assert!(detector.observe(&next_segment).is_empty());
+        assert_eq!(detector.history.len(), 1);
+        assert!(!detector.active);
+    }
+
+    #[test]
+    fn history_capacity_keeps_only_the_latest_three_hundred_eligible_replies() {
+        let mut detector = Detector::default();
+        for sequence in 0..325 {
+            assert!(
+                detector
+                    .observe(&observation(sequence, Some(10.0)))
+                    .is_empty()
+            );
+        }
+        assert_eq!(detector.history.len(), 300);
+        assert_eq!(detector.history.front(), Some(&(25_000_000_100, 10.0)));
+        assert_eq!(detector.history.back(), Some(&(324_000_000_100, 10.0)));
     }
 }

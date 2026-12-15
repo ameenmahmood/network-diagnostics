@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — anomaly detector boundary tests
+
+- Add deterministic fixtures for baseline warm-up, MAD thresholds, recovery, history eviction and clock resets. The fixtures also verify that impaired replies and timeouts cannot advance recovery.
+
 ## Unreleased — collector handle audit in both family orders
 
 - Sample handles before and after warm-up and run the collector audit with either address family first. The observed handle increases followed the first two echoes in both orders.
