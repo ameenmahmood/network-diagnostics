@@ -6,7 +6,7 @@ Branch `codex/preserve-live-baseline-on-late-probe` prevents an old route or clo
 
 The regression observed a false provisional spike before the fix, then passed for both route and clock transitions. Eight focused detector tests, 115 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation passed.
 
-The parent [local spike evidence PR #40](https://github.com/ameenmahmood/network-diagnostics/pull/40) and the branch PR track hosted checks. Next, coalesce nearby spike crossings for offline summaries.
+The reviewed fix `0c0db371665810fcecd2b7b94cbced6da604b363` was pushed with a matching remote head and a clean tree. The parent [local spike evidence PR #40](https://github.com/ameenmahmood/network-diagnostics/pull/40) and the branch PR track hosted checks. Next, coalesce nearby spike crossings for offline summaries.
 
 ## Latency spike evidence in local summaries
 
