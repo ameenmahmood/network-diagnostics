@@ -7,6 +7,7 @@ pub const SPIKE_DETECTION_VERSION: &str = "icmp-median-mad-v1";
 const BASELINE_CAPACITY: usize = 300;
 const BASELINE_WARMUP: usize = 120;
 const BASELINE_MAX_AGE_NS: u64 = 600_000_000_000;
+const CROSSING_CLUSTER_GAP_NS: u64 = 3_000_000_000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Anomaly {
@@ -104,6 +105,8 @@ pub struct LatencySpikes {
     pub provisional_crossings: usize,
     pub baseline_crossings: usize,
     pub peak_crossing: Option<SpikeCrossing>,
+    pub crossing_clusters: usize,
+    pub largest_crossing_cluster: Option<SpikeCluster>,
 }
 
 #[derive(Debug, Serialize)]
@@ -113,6 +116,13 @@ pub struct SpikeCrossing {
     pub api_rtt_ms: f64,
     pub threshold_ms: f64,
     pub provisional: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct SpikeCluster {
+    pub crossing_count: usize,
+    pub first_crossing_completed_ns: u64,
+    pub last_crossing_completed_ns: u64,
 }
 
 /// Summarize validated observations from one target, route epoch and clock segment.
@@ -130,10 +140,17 @@ pub fn summarize_latency_spikes(observations: &[ProbeObservation]) -> Option<Lat
         provisional_crossings: 0,
         baseline_crossings: 0,
         peak_crossing: None,
+        crossing_clusters: 0,
+        largest_crossing_cluster: None,
     };
     let mut detector = Detector::default();
+    let mut current_cluster: Option<SpikeCluster> = None;
     for reply in replies {
-        for anomaly in detector.observe(reply) {
+        let anomalies = detector.observe(reply);
+        if !detector.active {
+            current_cluster = None;
+        }
+        for anomaly in anomalies {
             let Anomaly::LatencySpike {
                 threshold_ms,
                 provisional,
@@ -145,6 +162,31 @@ pub fn summarize_latency_spikes(observations: &[ProbeObservation]) -> Option<Lat
                 summary.provisional_crossings += 1;
             } else {
                 summary.baseline_crossings += 1;
+            }
+            let completed_ns = reply.completed_ns;
+            let cluster = match &mut current_cluster {
+                Some(cluster)
+                    if completed_ns - cluster.last_crossing_completed_ns
+                        <= CROSSING_CLUSTER_GAP_NS =>
+                {
+                    cluster
+                }
+                current => {
+                    summary.crossing_clusters += 1;
+                    current.insert(SpikeCluster {
+                        crossing_count: 0,
+                        first_crossing_completed_ns: completed_ns,
+                        last_crossing_completed_ns: completed_ns,
+                    })
+                }
+            };
+            cluster.crossing_count += 1;
+            cluster.last_crossing_completed_ns = completed_ns;
+            if summary
+                .largest_crossing_cluster
+                .is_none_or(|largest| cluster.crossing_count > largest.crossing_count)
+            {
+                summary.largest_crossing_cluster = Some(*cluster);
             }
             let api_rtt_ms = reply.api_rtt_ms.expect("validated reply has RTT");
             if summary
@@ -241,6 +283,44 @@ mod tests {
             detector.observe(&changed),
             vec![Anomaly::SchedulingImpaired, Anomaly::ProbeTimeout]
         );
+    }
+
+    #[test]
+    fn clusters_end_after_a_gap_or_observed_recovery_and_keep_the_first_tie() {
+        let mut delayed_crossing = observation(7, Some(320.0));
+        delayed_crossing.completed_ns = 8_500_000_000;
+        let mut delayed_recovery = observation(8, Some(10.0));
+        delayed_recovery.completed_ns = 8_750_000_000;
+        let mut impaired = observation(2, Some(900.0));
+        impaired.scheduling_impaired = true;
+        let samples = [
+            observation(0, Some(300.0)),
+            impaired,
+            observation(3, Some(310.0)),
+            observation(5, None),
+            delayed_crossing,
+            delayed_recovery,
+            observation(9, Some(10.0)),
+            observation(10, Some(10.0)),
+            observation(11, Some(330.0)),
+            observation(12, Some(340.0)),
+        ];
+        let summary = summarize_latency_spikes(&samples).unwrap();
+        assert_eq!(summary.evaluated_replies, 8);
+        assert_eq!(summary.provisional_crossings, 5);
+        assert_eq!(summary.crossing_clusters, 3);
+        assert_eq!(
+            summary.largest_crossing_cluster,
+            Some(SpikeCluster {
+                crossing_count: 2,
+                first_crossing_completed_ns: 100,
+                last_crossing_completed_ns: 3_000_000_100,
+            })
+        );
+
+        let healthy = summarize_latency_spikes(&[observation(0, Some(10.0))]).unwrap();
+        assert_eq!(healthy.crossing_clusters, 0);
+        assert_eq!(healthy.largest_crossing_cluster, None);
     }
 
     #[test]

@@ -722,6 +722,12 @@ fn replay_recomputes_spikes_in_completion_order_and_resets_between_groups() {
             "evaluated_replies": 123,
             "provisional_crossings": 0,
             "baseline_crossings": 2,
+            "crossing_clusters": 1,
+            "largest_crossing_cluster": {
+                "crossing_count": 2,
+                "first_crossing_completed_ns": 121_000_000_100u64,
+                "last_crossing_completed_ns": 122_000_000_100u64
+            },
             "peak_crossing": {
                 "sequence": 122, "completed_ns": 122_000_000_100u64,
                 "api_rtt_ms": 200.0, "threshold_ms": 50.0, "provisional": false
@@ -734,6 +740,12 @@ fn replay_recomputes_spikes_in_completion_order_and_resets_between_groups() {
             "evaluated_replies": 1,
             "provisional_crossings": 1,
             "baseline_crossings": 0,
+            "crossing_clusters": 1,
+            "largest_crossing_cluster": {
+                "crossing_count": 1,
+                "first_crossing_completed_ns": 124_000_000_100u64,
+                "last_crossing_completed_ns": 124_000_000_100u64
+            },
             "peak_crossing": {
                 "sequence": 124, "completed_ns": 124_000_000_100u64,
                 "api_rtt_ms": 251.0, "threshold_ms": 250.0, "provisional": true
@@ -764,7 +776,10 @@ fn replay_recomputes_spikes_in_completion_order_and_resets_between_groups() {
             .unwrap(),
     );
     let summary = std::str::from_utf8(&summary).unwrap();
-    assert!(summary.contains("eligible replies=123 provisional=0 baseline=2"));
+    assert!(summary.contains("eligible replies=123 provisional=0 baseline=2 clusters=1"));
+    assert!(summary.contains(
+        "largest crossing cluster: 2 crossings, completions 121.0000001s to 122.0000001s"
+    ));
     assert!(
         summary.contains("slot=122 RTT=200 ms threshold=50 ms completed=122.0000001s (baseline)")
     );

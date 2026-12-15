@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — offline spike crossing clusters
+
+- Show nearby latency spike crossings as clusters in local summaries and replay. Report the total and the largest observed cluster without retaining every cluster.
+
 ## Unreleased — late probe completion handling
 
 - Keep the live spike baseline on the current route and clock segment when an older probe finishes late. Older timeout and scheduling observations remain visible.
