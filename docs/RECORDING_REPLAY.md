@@ -39,7 +39,7 @@ When session-end metadata exists, independently reconcile every target's observe
 
 0.1.3 also recognizes `route_lookup_pending` skipped ranges from bounded route workers. A worker panic can leave new recordings without a final coverage record; missing end metadata is therefore reported as `coverage.status: unknown`, replacing the older `unknown_legacy` label. It does not infer that a recording is old merely because coverage is unknown.
 
-Output uses `provenance: replay`; original provenance/state are explicitly reported source claims. Recompute raw and quality-filtered API RTT/timeout/jitter statistics per target/clock segment/route epoch using the same pure statistics implementation as live summaries. Missing RTT stays null, and jitter pairs never bridge missing sequences or changed paths. Recorded anomaly text does not become a verified cause. Root cause remains inconclusive without synchronized system/game evidence. This command does not replay wall-clock timing, send traffic, rerun anomaly episodes or implement a causal rule engine.
+Output uses `provenance: replay`; original provenance/state are explicitly reported source claims. Recompute raw and quality-filtered API RTT/timeout/jitter statistics per target/clock segment/route epoch using the same pure statistics implementation as live summaries. Missing RTT stays null, and jitter pairs never bridge missing sequences or changed paths. Root cause remains inconclusive without synchronized system/game evidence.
 
 The report omits original session IDs, endpoints, route/device details, platform/version strings and free text even for a sensitive input. Default exports now also omit capability-error reasons and replace unknown event kinds/payloads with a generic redacted marker. Older redacted exports containing capability reasons may be rejected; re-export from the local database with the current CLI. Unknown events in sensitive exports remain unsupported until a typed versioned contract is added. Export files themselves can still contain metadata; review before sharing.
 
@@ -62,6 +62,12 @@ Group metrics include `longest_timeout_streak` in scheduled slots. A streak requ
 The input recording format remains v1. Consumers that check the analysis version can accept `icmp-summary-v2` to read the sampling and per-target coverage fields. API submission and coverage describe the collector's evidence. Application loss and root cause require further evidence.
 
 Replay validates the whole recording before emitting JSON. Analysis retains the event count and derived coverage and gap records after validation releases the original event payloads. The CLI writes the report through a fixed-size output buffer and exits with an error if output cannot be completed. Consumers reading from a pipe or file should check the exit status before using the report.
+
+## Replay latency spike evidence
+
+`spike_detection_version: icmp-median-mad-v1` identifies the shared [detector threshold policy](TELEMETRY_SPEC.md#initial-anomaly-policy). Each group's `latency_spikes` is null without a usable reply. Otherwise it gives the number of eligible replies evaluated, provisional crossings during warm-up, crossings against an established baseline, and one peak crossing if present. The peak is the highest RTT crossing and ties keep the earliest one in analysis order. Its fields give the scheduled sequence, elapsed completion time, API RTT, threshold, and provisional state.
+
+Replay evaluates recorded replies without the scheduling impairment flag in completion order, breaking ties by scheduled sequence. A new target, route epoch or clock segment starts its own baseline. The analysis operates on recorded replies and can differ from live event arrival order. Recorded anomaly event text remains a source claim. Crossing counts describe individual samples and leave episode duration and cause unresolved.
 
 ## Verification
 

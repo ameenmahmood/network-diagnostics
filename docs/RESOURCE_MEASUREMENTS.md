@@ -73,6 +73,17 @@ The buffered writer removes the whole-document serialization allocation. These m
 
 A second eight-process comparison applied the same order to two buffered builds with different event lifetimes. The newer build releases event payloads during validation. Output again matched byte for byte and all replay contracts passed. Peak commit stayed within 25.91–25.98 MiB across both builds. The first decode still holds input bytes and typed wire records together.
 
+## Offline latency spike analysis
+
+On 2026-12-15 the Windows resource harness ran two fresh processes per release binary and shape in baseline, spike analysis, spike analysis, baseline order. The dense fixture has 4,096 groups. The 131,072-observation fixture has four longer paths with enough replies to warm the baseline. Existing report fields compared equal after the two new fields were removed. Expected eligible-reply and crossing counts matched, hashes of the input files stayed unchanged, no runtime directory appeared, and the counter reported no errors.
+
+| Synthetic shape | Baseline wall ms | Spike analysis wall ms | Peak commit across both builds MiB |
+| --- | ---: | ---: | ---: |
+| Dense groups | 89.9–195.5 | 90.4–168.7 | 25.93–25.96 |
+| Four long paths | 167.1–174.9 | 343.6–347.4 | 98.04–98.12 |
+
+Dense output grew from 6,600,710 bytes to 7,280,697 bytes. The long fixture exercised a warmed detector, and its elapsed runtime increased in both measured runs. These offline measurements cover two synthetic inputs and a small run order on one Windows host.
+
 ## Short loopback recorder experiment
 
 ```powershell
