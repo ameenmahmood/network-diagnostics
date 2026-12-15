@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — local latency spike evidence
+
+- Show provisional and baseline spike crossings in the local CLI summary, including the peak crossing and its threshold.
+
 ## Unreleased — replay latency spike evidence
 
 - Recompute observed latency spike crossings in offline replay. Each route and clock group reports warm-up and baseline counts with a bounded peak example.
