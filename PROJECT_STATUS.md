@@ -6,6 +6,8 @@ Branch `codex/replay-dispatch-timing` follows the termination evidence merged in
 
 Local validation passed 106 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy and formatting. Synthetic replay covers exact p95 with permuted input and a rejected API submission. The next clock step is to verify how sustained UTC deviation affects the current monotonic clock segment.
 
+The reviewed six-file change `dffd2030eb79e0735b15cc42d05f2e192da2f5e5` was pushed to the verified origin. The remote head matched and the tree was clean. The branch PR tracks hosted checks and merge state.
+
 ## Recorded termination metadata in replay
 
 Branch `codex/replay-termination-metadata` follows the deterministic detector corpus. Replay now includes the validated stop reason and final elapsed time when it can reconcile the recorded window. The scheduler horizon still determines the expected due slots. Legacy recordings without final coverage keep the unknown form. [Replay coverage fields](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).
