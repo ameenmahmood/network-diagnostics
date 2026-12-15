@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — replay coverage reconciliation
+
+- Reconcile each target's coverage directly from its sorted observations and gap ranges, avoiding a temporary list of observation references.
+
 ## Unreleased — timeout streak timeline
 
 - Show where the longest observed ICMP timeout streak occurred on the session timeline, using the scheduled due times of its first and last slots.
