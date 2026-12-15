@@ -1,6 +1,9 @@
-use crate::statistics::median;
 use diagnostic_model::{Outcome, ProbeObservation};
 use std::collections::VecDeque;
+
+const BASELINE_CAPACITY: usize = 300;
+const BASELINE_WARMUP: usize = 120;
+const BASELINE_MAX_AGE_NS: u64 = 600_000_000_000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Anomaly {
@@ -37,11 +40,9 @@ impl Detector {
         if observation.scheduling_impaired {
             return result;
         }
-        while self
-            .history
-            .front()
-            .is_some_and(|(ns, _)| observation.completed_ns.saturating_sub(*ns) > 600_000_000_000)
-        {
+        while self.history.front().is_some_and(|(ns, _)| {
+            observation.completed_ns.saturating_sub(*ns) > BASELINE_MAX_AGE_NS
+        }) {
             self.history.pop_front();
         }
         let Some(rtt) = observation
@@ -50,16 +51,20 @@ impl Detector {
         else {
             return result;
         };
-        let provisional = self.history.len() < 120;
+        let provisional = self.history.len() < BASELINE_WARMUP;
         let threshold = if provisional {
             250.0
         } else {
-            let mut values: Vec<_> = self.history.iter().map(|(_, v)| *v).collect();
-            values.sort_by(f64::total_cmp);
-            let center = median(&values);
-            let mut deviations: Vec<_> = values.iter().map(|v| (v - center).abs()).collect();
-            deviations.sort_by(f64::total_cmp);
-            50.0_f64.max(center + 20.0_f64.max(6.0 * 1.4826 * median(&deviations)))
+            let mut scratch = [0.0; BASELINE_CAPACITY];
+            let values = &mut scratch[..self.history.len()];
+            for (value, (_, rtt)) in values.iter_mut().zip(&self.history) {
+                *value = *rtt;
+            }
+            let center = median_in_place(values);
+            for value in values.iter_mut() {
+                *value = (*value - center).abs();
+            }
+            50.0_f64.max(center + 20.0_f64.max(6.0 * 1.4826 * median_in_place(values)))
         };
         if rtt > threshold {
             self.active = true;
@@ -77,11 +82,27 @@ impl Detector {
         }
         if !self.active {
             self.history.push_back((observation.completed_ns, rtt));
-            if self.history.len() > 300 {
+            if self.history.len() > BASELINE_CAPACITY {
                 self.history.pop_front();
             }
         }
         result
+    }
+}
+
+fn median_in_place(values: &mut [f64]) -> f64 {
+    let middle = values.len() / 2;
+    let even = values.len().is_multiple_of(2);
+    let (lower, upper_middle, _) = values.select_nth_unstable_by(middle, f64::total_cmp);
+    if even {
+        let lower_middle = lower
+            .iter()
+            .copied()
+            .max_by(f64::total_cmp)
+            .expect("a nonempty even sample has two middle values");
+        (lower_middle + *upper_middle) / 2.0
+    } else {
+        *upper_middle
     }
 }
 
@@ -95,6 +116,30 @@ mod tests {
             threshold_ms,
             provisional,
         }]
+    }
+
+    #[test]
+    fn selection_matches_sorted_median_for_every_warmed_baseline_size() {
+        use crate::statistics::median;
+
+        for count in BASELINE_WARMUP..=BASELINE_CAPACITY {
+            let mut expected: Vec<_> = (0..count)
+                .map(|index| ((index * 593 + count * 63) % 97) as f64 / 8.0)
+                .collect();
+            expected[0] = -0.0;
+            let mut actual = expected.clone();
+            expected.sort_by(f64::total_cmp);
+            let center = median(&expected);
+            assert_eq!(median_in_place(&mut actual), center);
+            for value in &mut actual {
+                *value = (*value - center).abs();
+            }
+            for value in &mut expected {
+                *value = (*value - center).abs();
+            }
+            expected.sort_by(f64::total_cmp);
+            assert_eq!(median_in_place(&mut actual), median(&expected));
+        }
     }
 
     #[test]
