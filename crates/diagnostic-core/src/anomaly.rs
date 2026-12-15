@@ -27,18 +27,23 @@ pub struct Detector {
 }
 
 impl Detector {
+    /// Observe a completion for this target. Segment and route IDs advance as
+    /// probes are admitted, while completions can arrive out of order.
     pub fn observe(&mut self, observation: &ProbeObservation) -> Vec<Anomaly> {
         let epoch = (observation.segment_id, observation.route_epoch);
-        if self.epoch != Some(epoch) {
-            *self = Self::default();
-            self.epoch = Some(epoch);
-        }
         let mut result = Vec::new();
         if observation.scheduling_impaired {
             result.push(Anomaly::SchedulingImpaired);
         }
         if observation.outcome == Outcome::Timeout {
             result.push(Anomaly::ProbeTimeout);
+        }
+        if self.epoch.is_some_and(|current| epoch < current) {
+            return result;
+        }
+        if self.epoch != Some(epoch) {
+            *self = Self::default();
+            self.epoch = Some(epoch);
         }
         if observation.scheduling_impaired {
             return result;
@@ -236,6 +241,36 @@ mod tests {
             detector.observe(&changed),
             vec![Anomaly::SchedulingImpaired, Anomaly::ProbeTimeout]
         );
+    }
+
+    #[test]
+    fn late_completion_does_not_replace_the_current_path_baseline() {
+        for (segment, route, late_rtt) in [(0, 1, Some(300.0)), (1, 0, None)] {
+            let mut detector = Detector::default();
+            let current = |sequence, rtt| {
+                let mut item = observation(sequence, Some(rtt));
+                item.segment_id = segment;
+                item.route_epoch = route;
+                item
+            };
+            assert!(detector.observe(&current(1, 10.0)).is_empty());
+            let mut late = observation(0, late_rtt);
+            late.completed_ns = 1_500_000_000;
+            late.scheduling_impaired = late_rtt.is_none();
+            let expected = if late_rtt.is_some() {
+                vec![]
+            } else {
+                vec![Anomaly::SchedulingImpaired, Anomaly::ProbeTimeout]
+            };
+            assert_eq!(detector.observe(&late), expected);
+            for sequence in 2..=BASELINE_WARMUP as u64 {
+                assert!(detector.observe(&current(sequence, 10.0)).is_empty());
+            }
+            assert_eq!(
+                detector.observe(&current(BASELINE_WARMUP as u64 + 1, 100.0)),
+                spike(50.0, false)
+            );
+        }
     }
 
     #[test]

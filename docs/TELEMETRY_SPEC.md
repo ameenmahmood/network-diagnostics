@@ -67,6 +67,8 @@ Warm up on 120 valid preceding replies from the same path; bound history to 300 
 
 The detector selects the middle order statistics exactly. It uses one scratch buffer of up to 300 RTTs for the median and reuses it for absolute deviations. The threshold calculation leaves the chronological history intact.
 
+After the live detector observes a newer clock segment or route epoch, a late completion from an older group keeps its outcome and scheduling evidence. It has no effect on the current latency baseline or recovery state. Offline analysis can still examine its original group using recorded completion times.
+
 Late dispatch threshold initially 100 ms: emit measurement scheduling impairment and quality-flag the associated probe. A timeout can co-occur; the cause stays ambiguous. Open a spike event on a valid threshold crossing, merge crossings separated by ≤3 seconds, close after three valid below-threshold samples. Persistent absence keeps an event open with periodic bounded updates. Timeouts produce their own events; do not turn every timeout into connectivity outage. Reset baseline after route/segment changes. Store thresholds and baseline state/version in analysis metadata.
 
 ## Manual markers, frames, and extension

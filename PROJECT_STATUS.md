@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Preserve the live baseline after late completions
+
+Branch `codex/preserve-live-baseline-on-late-probe` prevents an old route or clock segment from replacing the live detector's newer baseline. Timeout and scheduling evidence remains available for old completions. The observation is still recorded on its original path. [Anomaly policy](docs/TELEMETRY_SPEC.md#initial-anomaly-policy).
+
+The regression observed a false provisional spike before the fix, then passed for both route and clock transitions. Eight focused detector tests, 115 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation passed.
+
+The parent [local spike evidence PR #40](https://github.com/ameenmahmood/network-diagnostics/pull/40) and the branch PR track hosted checks. Next, coalesce nearby spike crossings for offline summaries.
+
 ## Latency spike evidence in local summaries
 
 Branch `codex/show-local-latency-spikes` shares the offline detector summary between local summaries and replay. Each stored path and clock group lists eligible replies, provisional and established-baseline crossings, and a peak example with its threshold and elapsed completion time. Groups without eligible replies show unavailable evidence. [CLI output](docs/DEVELOPMENT.md#storage-export-and-privacy).

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — late probe completion handling
+
+- Keep the live spike baseline on the current route and clock segment when an older probe finishes late. Older timeout and scheduling observations remain visible.
+
 ## Unreleased — local latency spike evidence
 
 - Show provisional and baseline spike crossings in the local CLI summary, including the peak crossing and its threshold.
