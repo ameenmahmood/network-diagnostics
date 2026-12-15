@@ -92,7 +92,11 @@ struct WireRecording {
 
 /// Construction is private so consumers cannot bypass cross-record validation.
 pub struct Recording {
-    wire: WireRecording,
+    redacted: bool,
+    state: RecordedState,
+    provenance: Provenance,
+    observations: Vec<ProbeObservation>,
+    event_count: usize,
     config: RecordingConfig,
     end: Option<EndCoverage>,
     gaps: Vec<Gap>,
@@ -173,28 +177,32 @@ impl Recording {
         )
         .map_err(|_| RecordingError::Invalid("invalid probe timing"))?;
         let mut recording = Self {
-            wire,
+            redacted: wire.redacted,
+            state: wire.state,
+            provenance: wire.header.provenance,
+            observations: wire.observations,
+            event_count: wire.events.len(),
             config,
             end: None,
             gaps: Vec::new(),
         };
-        recording.validate()?;
+        recording.validate(wire.events)?;
         Ok(recording)
     }
     pub fn observations(&self) -> &[ProbeObservation] {
-        &self.wire.observations
+        &self.observations
     }
     pub fn config(&self) -> RecordingConfig {
         self.config
     }
     pub fn reported_provenance(&self) -> &Provenance {
-        &self.wire.header.provenance
+        &self.provenance
     }
     pub fn reported_state(&self) -> RecordedState {
-        self.wire.state
+        self.state
     }
     pub fn redacted(&self) -> bool {
-        self.wire.redacted
+        self.redacted
     }
     pub fn end(&self) -> Option<&EndCoverage> {
         self.end.as_ref()
@@ -203,13 +211,13 @@ impl Recording {
         &self.gaps
     }
     pub fn event_count(&self) -> usize {
-        self.wire.events.len()
+        self.event_count
     }
 
-    fn validate(&mut self) -> Result<()> {
+    fn validate(&mut self, events: Vec<events::Event>) -> Result<()> {
         let interval = self.config.interval_ms * 1_000_000;
         let duration = self.config.duration_seconds * 1_000_000_000;
-        for observation in &self.wire.observations {
+        for observation in &self.observations {
             observation
                 .validate()
                 .map_err(|_| RecordingError::Invalid("invalid observation"))?;
@@ -265,15 +273,14 @@ impl Recording {
                 )?;
             }
             require(
-                !self.wire.redacted || observation.reason.is_none(),
+                !self.redacted || observation.reason.is_none(),
                 "redacted observation contains free text",
             )?;
         }
         // Ordering is normalized, never dependent on file arrival order.
-        self.wire
-            .observations
+        self.observations
             .sort_by(|a, b| (&a.target_id, a.sequence).cmp(&(&b.target_id, b.sequence)));
-        for pair in self.wire.observations.windows(2) {
+        for pair in self.observations.windows(2) {
             if pair[0].target_id == pair[1].target_id {
                 require(
                     pair[0].sequence < pair[1].sequence,
@@ -287,7 +294,6 @@ impl Recording {
             }
         }
         let groups = self
-            .wire
             .observations
             .chunk_by(|a, b| {
                 a.target_id == b.target_id
@@ -297,13 +303,14 @@ impl Recording {
             .count();
         require(groups <= MAX_PATH_GROUPS, "too many clock/route groups")?;
         let mut last_event = 0;
-        for event in &self.wire.events {
+        // Keep the derived coverage and gaps without retaining the event payloads.
+        for event in events {
             require(
                 event.monotonic_ns >= last_event && event.monotonic_ns <= MAX_ELAPSED_NS,
                 "event ordering or timestamp is invalid",
             )?;
             last_event = event.monotonic_ns;
-            let (end, gap) = event.validate(self.wire.redacted, self.config.target_count)?;
+            let (end, gap) = event.validate(self.redacted, self.config.target_count)?;
             if let Some(end) = end {
                 require(self.end.is_none(), "duplicate session end")?;
                 self.end = Some(end);
@@ -380,11 +387,11 @@ impl Recording {
                 "records extend beyond session end",
             )?;
             require(
-                self.wire.state != RecordedState::Completed || end.coverage_complete,
+                self.state != RecordedState::Completed || end.coverage_complete,
                 "completed state contradicts missing coverage",
             )?;
             require(
-                self.wire.state != RecordedState::Running,
+                self.state != RecordedState::Running,
                 "running state contains a terminal end record",
             )?;
         }

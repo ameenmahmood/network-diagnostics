@@ -128,7 +128,7 @@ fn redacted_metadata_never_requires_invented_addresses() {
     let value = fixture();
     let parsed = decode(&value).unwrap();
     assert_eq!(parsed.config().target_count, 1);
-    assert!(parsed.wire.header.config.is_none());
+    assert!(parsed.redacted());
     invalid(|v| v["observations"][0]["reason"] = json!("private endpoint"));
     invalid(
         |v| v["header"]["config"] = json!({"targets":["192.0.2.99"],"interval_ms":1000,"timeout_ms":1000,"duration_seconds":5}),

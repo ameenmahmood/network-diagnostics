@@ -71,6 +71,8 @@ On 2026-12-14 the dense fixture was replayed by two isolated release CLI binarie
 
 The buffered writer removes the whole-document serialization allocation. These measurements show similar process peaks and do not establish a speed or whole-process memory improvement. Sampling used the existing Windows resource harness with 9–13 samples per process. The sample includes the first launch of each binary. Cache, launch, counter timing and observer limitations above apply.
 
+A second eight-process comparison applied the same order to two buffered builds with different event lifetimes. The newer build releases event payloads during validation. Output again matched byte for byte and all replay contracts passed. Peak commit stayed within 25.91–25.98 MiB across both builds. The first decode still holds input bytes and typed wire records together.
+
 ## Short loopback recorder experiment
 
 ```powershell

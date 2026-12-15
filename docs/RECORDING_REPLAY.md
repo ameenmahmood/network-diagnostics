@@ -57,7 +57,7 @@ Each group includes an `observation_window` in elapsed nanoseconds. `first_sched
 
 The input recording format remains v1. Consumers that check the analysis version can accept `icmp-summary-v2` to read the sampling and per-target coverage fields. API submission and coverage describe the collector's evidence. Application loss and root cause require further evidence.
 
-Replay validates the whole recording before emitting JSON. The CLI writes the report through a fixed-size output buffer and exits with an error if output cannot be completed. Consumers reading from a pipe or file should check the exit status before using the report.
+Replay validates the whole recording before emitting JSON. Analysis retains the event count and derived coverage and gap records after validation releases the original event payloads. The CLI writes the report through a fixed-size output buffer and exits with an error if output cannot be completed. Consumers reading from a pipe or file should check the exit status before using the report.
 
 ## Verification
 
