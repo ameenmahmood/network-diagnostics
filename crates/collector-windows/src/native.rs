@@ -366,11 +366,11 @@ pub fn probe_with_gate(
     let icmp = IcmpHandle(handle);
     let event = if target.is_ipv4() {
         // SAFETY: default security, unnamed manual-reset event; no external pointers.
-        let handle = EventHandle(unsafe { CreateEventW(null(), 1, 0, null()) });
-        if handle.0.is_null() {
+        let handle = unsafe { CreateEventW(null(), 1, 0, null()) };
+        if handle.is_null() {
             return Err(last_error("CreateEventW"));
         }
-        Some(handle)
+        Some(EventHandle(handle))
     } else {
         None
     };
