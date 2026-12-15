@@ -665,6 +665,69 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
 }
 
 #[test]
+fn replay_compares_only_eligible_timeout_slots_in_the_same_clock_segment() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    let mut bytes = Vec::new();
+    store
+        .export_json("synthetic-source", &mut bytes, false)
+        .unwrap();
+    let mut source: Value = serde_json::from_slice(&bytes).unwrap();
+    let template = store
+        .observations("synthetic-source", "t0")
+        .unwrap()
+        .remove(0);
+    let mut observations = Vec::new();
+    for target in 0..2 {
+        for sequence in 0..9 {
+            if target == 1 && sequence == 6 {
+                continue;
+            }
+            let mut item = template.clone();
+            item.target_id = format!("t{target}");
+            item.sequence = sequence;
+            item.scheduled_due_ns = sequence * 1_000_000_000;
+            item.dispatched_ns = Some(item.scheduled_due_ns);
+            item.completed_ns = item.scheduled_due_ns + 100;
+            item.segment_id = u64::from(sequence >= 5 + target);
+            item.route_epoch = u64::from(target == 0 && sequence >= 7);
+            item.scheduling_impaired = target == 1 && sequence == 4;
+            item.reason = None;
+            item.outcome = match (target, sequence) {
+                (0, 7) => Outcome::Unreachable,
+                (0, 1) | (1, 2) | (_, 3..=6) => Outcome::Timeout,
+                _ => Outcome::Reply,
+            };
+            item.api_rtt_ms = (item.outcome == Outcome::Reply).then_some(10.0);
+            observations.push(item);
+        }
+    }
+    source["header"]["target_count"] = json!(3);
+    source["header"]["duration_seconds"] = json!(10);
+    source["events"] = json!([]);
+    observations.reverse();
+    source["observations"] = serde_json::to_value(&observations).unwrap();
+    let input = fixture.root.join("synthetic-timeout-comparison.json");
+    fs::write(&input, serde_json::to_vec(&source).unwrap()).unwrap();
+    let output = cli_ok(fixture.run(&input));
+    let report: Value = serde_json::from_slice(&output).unwrap();
+    assert_eq!(
+        report["timeout_comparisons"],
+        json!([
+            {"first_target_id": "t0", "second_target_id": "t1", "joint_eligible_slots": 5,
+             "outcomes": {"both_replied": 2, "first_only_timed_out": 1,
+                          "second_only_timed_out": 1, "both_timed_out": 1}},
+            {"first_target_id": "t0", "second_target_id": "t2", "joint_eligible_slots": 0,
+             "outcomes": null},
+            {"first_target_id": "t1", "second_target_id": "t2", "joint_eligible_slots": 0,
+             "outcomes": null}
+        ])
+    );
+    assert_eq!(report["coverage"]["status"], "unknown");
+    assert!(!fixture.root.join("untouched-runtime").exists());
+}
+
+#[test]
 fn replay_recomputes_spikes_in_completion_order_and_resets_between_groups() {
     let fixture = Fixture::new();
     let store = fixture.store();

@@ -4,10 +4,11 @@ use crate::{
     statistics::{Summary, summarize},
 };
 use diagnostic_model::{
-    Provenance, SendState,
+    Outcome, ProbeObservation, Provenance, SendState,
     recording::{RecordedState, Recording},
 };
 use serde::Serialize;
+use std::cmp::Ordering;
 
 #[derive(Debug, Serialize)]
 pub struct Group {
@@ -41,6 +42,7 @@ pub struct Report<'a> {
     pub sampling: Sampling,
     pub coverage: Coverage,
     pub target_coverage: Vec<TargetCoverage>,
+    pub timeout_comparisons: Vec<TimeoutComparison>,
     pub groups: Vec<Group>,
     pub interpretation: &'static str,
 }
@@ -64,6 +66,22 @@ pub struct TargetCoverage {
 }
 
 #[derive(Debug, Serialize)]
+pub struct TimeoutComparison {
+    pub first_target_id: String,
+    pub second_target_id: String,
+    pub joint_eligible_slots: u64,
+    pub outcomes: Option<PairedOutcomes>,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct PairedOutcomes {
+    pub both_replied: u64,
+    pub first_only_timed_out: u64,
+    pub second_only_timed_out: u64,
+    pub both_timed_out: u64,
+}
+
+#[derive(Debug, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Coverage {
     Unknown,
@@ -76,6 +94,47 @@ pub enum Coverage {
         missing_due_slots: u64,
         complete_within_window: bool,
     },
+}
+
+fn eligible_timeout(observation: &ProbeObservation) -> Option<bool> {
+    if observation.scheduling_impaired || observation.send_state != SendState::ApiSubmitted {
+        return None;
+    }
+    match observation.outcome {
+        Outcome::Reply => Some(false),
+        Outcome::Timeout => Some(true),
+        _ => None,
+    }
+}
+
+fn paired_outcomes(first: &[ProbeObservation], second: &[ProbeObservation]) -> PairedOutcomes {
+    let mut first = first.iter().peekable();
+    let mut second = second.iter().peekable();
+    let mut outcomes = PairedOutcomes::default();
+    while let (Some(&a), Some(&b)) = (first.peek(), second.peek()) {
+        match a.sequence.cmp(&b.sequence) {
+            Ordering::Less => {
+                first.next();
+            }
+            Ordering::Greater => {
+                second.next();
+            }
+            Ordering::Equal => {
+                first.next();
+                second.next();
+                if a.segment_id == b.segment_id {
+                    match (eligible_timeout(a), eligible_timeout(b)) {
+                        (Some(false), Some(false)) => outcomes.both_replied += 1,
+                        (Some(true), Some(false)) => outcomes.first_only_timed_out += 1,
+                        (Some(false), Some(true)) => outcomes.second_only_timed_out += 1,
+                        (Some(true), Some(true)) => outcomes.both_timed_out += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    outcomes
 }
 
 pub fn analyze(recording: &Recording) -> Report<'_> {
@@ -123,7 +182,7 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
     let mut observations = recording.observations();
     let mut gaps = recording.gaps();
     let expected_due_slots = recording.end().map(|end| end.expected_slots_per_target);
-    let target_coverage = (0..config.target_count)
+    let targets: Vec<_> = (0..config.target_count)
         .map(|index| {
             let target_id = format!("t{index}");
             let boundary = observations.partition_point(|item| item.target_id == target_id);
@@ -132,9 +191,15 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
             let boundary = gaps.partition_point(|gap| gap.target_id == target_id);
             let (target_gaps, remaining) = gaps.split_at(boundary);
             gaps = remaining;
+            (target_id, target_observations, target_gaps)
+        })
+        .collect();
+    let target_coverage = targets
+        .iter()
+        .map(|(target_id, target_observations, target_gaps)| {
             let timing = crate::statistics::dispatch_timing(target_observations);
             TargetCoverage {
-                target_id,
+                target_id: target_id.clone(),
                 expected_due_slots,
                 recorded_observations: target_observations.len(),
                 api_submitted_observations: target_observations
@@ -147,6 +212,22 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
             }
         })
         .collect();
+    let mut timeout_comparisons = Vec::new();
+    for (index, (first_id, first, _)) in targets.iter().enumerate() {
+        for (second_id, second, _) in &targets[index + 1..] {
+            let outcomes = paired_outcomes(first, second);
+            let joint_eligible_slots = outcomes.both_replied
+                + outcomes.first_only_timed_out
+                + outcomes.second_only_timed_out
+                + outcomes.both_timed_out;
+            timeout_comparisons.push(TimeoutComparison {
+                first_target_id: first_id.clone(),
+                second_target_id: second_id.clone(),
+                joint_eligible_slots,
+                outcomes: (joint_eligible_slots > 0).then_some(outcomes),
+            });
+        }
+    }
     Report {
         analysis_version: "icmp-summary-v2",
         spike_detection_version: SPIKE_DETECTION_VERSION,
@@ -164,6 +245,7 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
         },
         coverage,
         target_coverage,
+        timeout_comparisons,
         groups,
         interpretation: "Untrusted recording with no authenticity verification. API submission alone does not establish wire transmission. ICMP timeouts alone do not establish application packet loss. Recorded anomalies are source claims. Root cause is inconclusive.",
     }

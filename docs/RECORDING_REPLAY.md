@@ -63,6 +63,12 @@ The input recording format remains v1. Consumers that check the analysis version
 
 Replay validates the whole recording before emitting JSON. Analysis retains the event count and derived coverage and gap records after validation releases the original event payloads. The CLI writes the report through a fixed-size output buffer and exits with an error if output cannot be completed. Consumers reading from a pipe or file should check the exit status before using the report.
 
+## Paired ICMP timeout evidence
+
+`timeout_comparisons` contains one row per unordered pair of configured targets, up to six rows. Each pair uses session-local IDs. `joint_eligible_slots` counts common scheduled slots where both targets recorded a reply or timeout without a scheduling impairment flag, in the same clock segment. The `outcomes` object counts both replies, either target timing out alone, and both targets timing out. Those four counts sum to the joint total. A pair without joint eligible evidence reports zero joint slots and null outcomes. Single-target recordings produce an empty array.
+
+Matching refers to the scheduled slot. Actual invocation times can differ, and the selected routes can change or share infrastructure. Joint ICMP timeouts leave both the location of the problem and application packet loss unresolved.
+
 ## Replay latency spike evidence
 
 `spike_detection_version: icmp-median-mad-v1` identifies the shared [detector threshold policy](TELEMETRY_SPEC.md#initial-anomaly-policy). Each group's `latency_spikes` is null without a usable reply. Otherwise it gives the number of eligible replies evaluated, provisional crossings during warm-up, crossings against an established baseline, and one peak crossing if present. The peak is the highest RTT crossing and ties keep the earliest one in analysis order. Its fields give the scheduled sequence, elapsed completion time, API RTT, threshold, and provisional state.

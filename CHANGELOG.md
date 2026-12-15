@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — paired ICMP timeout evidence
+
+- Compare replies and timeouts across configured targets at matching scheduled slots in offline replay.
+
 ## Unreleased — established-baseline reply coverage
 
 - Count how many replies actually used an established spike threshold in local summary and replay.
