@@ -8,6 +8,53 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import resource_probe as probe
+import loopback_resource_probe as loopback
+
+
+class LoopbackPairs(unittest.TestCase):
+    def test_counterbalanced_runs_reverse_order_with_separate_directories(self):
+        calls = []
+
+        def run_case(cli, root, mode, interval, processors):
+            calls.append((root.name, mode, interval))
+            return {
+                "coverage": {"missing_due_slots": 0},
+                "cpu_percent_of_logical_capacity": 0.2 if mode == "sampled" else 0.1,
+                "api_invocations": 60,
+                "dispatch_lateness_ms_p95": 12 if mode == "sampled" else 10,
+            }
+
+        with tempfile.TemporaryDirectory(prefix="synthetic-loopback-test-") as directory:
+            with patch.object(loopback, "run_case", side_effect=run_case):
+                pairs = loopback.run_counterbalanced("synthetic-cli", Path(directory), 4)
+        self.assertEqual(calls, [
+            ("pair-1", "control", None), ("pair-1", "sampled", 0.25),
+            ("pair-2", "sampled", 0.25), ("pair-2", "control", None),
+        ])
+        self.assertEqual([pair["order"] for pair in pairs], [
+            ("control", "sampled"), ("sampled", "control"),
+        ])
+        for pair in pairs:
+            self.assertEqual(pair["sampled_minus_control"], {
+                "missing_due_slots": 0, "cpu_percentage_points": 0.1,
+                "dispatch_lateness_p95_ms": 2,
+            })
+
+    def test_incomplete_invocations_and_missing_cpu_do_not_produce_deltas(self):
+        cases = {
+            "control": {
+                "coverage": {"missing_due_slots": 0}, "cpu_percent_of_logical_capacity": 0.1,
+                "api_invocations": 60, "dispatch_lateness_ms_p95": 10,
+            },
+            "sampled": {
+                "coverage": {"missing_due_slots": 2}, "cpu_percent_of_logical_capacity": None,
+                "api_invocations": 58, "dispatch_lateness_ms_p95": 11,
+            },
+        }
+        self.assertEqual(loopback.compare_pair(cases), {
+            "missing_due_slots": 2, "cpu_percentage_points": None,
+            "dispatch_lateness_p95_ms": None,
+        })
 
 
 class ProbeContracts(unittest.TestCase):

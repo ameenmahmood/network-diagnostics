@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — order-balanced loopback resource sampling
+
+- Add an opt-in comparison that runs the control and sampled conditions in both orders. Report per-pair differences and leave the dispatch-lateness difference unavailable when either run lacks a full set of API invocations.
+
 ## Unreleased — loopback recorder resource sampling
 
 - Add an opt-in Windows experiment that compares scheduling coverage with and without periodic process sampling. It reports CPU time, private memory and early and late handle counts for a bounded dual-stack loopback workload.
