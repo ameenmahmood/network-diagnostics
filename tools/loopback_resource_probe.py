@@ -1,4 +1,4 @@
-"""Compare two short Windows loopback recordings with and without periodic resource queries."""
+"""Compare short Windows loopback recordings with and without periodic resource queries."""
 
 import argparse
 import json
@@ -14,6 +14,7 @@ from resource_probe import MAX_OUTPUT_BYTES, check_external, digest, measure, re
 DURATION_SECONDS = 30
 SAMPLE_INTERVAL_SECONDS = 0.25
 WARMUP_SECONDS = 5
+PAIR_ORDERS = (("control", "sampled"), ("sampled", "control"))
 
 
 def checked_child(cli, args, label, root, env, **measurement):
@@ -86,15 +87,55 @@ def run_case(cli, parent, name, sample_interval, logical_processors):
         "handle_count_late_range": [min(late_handles), max(late_handles)] if late_handles else None,
         "coverage": coverage,
         "observations": len(observations),
+        "api_invocations": len(lateness_ms),
         "replies": sum(row["outcome"] == "reply" for row in observations),
         "scheduling_impaired": sum(row["scheduling_impaired"] for row in observations),
         "dispatch_lateness_ms_p95": nearest_rank_p95(lateness_ms),
     }
 
 
+def run_pair(cli, root, order, logical_processors):
+    return {
+        mode: run_case(cli, root, mode, SAMPLE_INTERVAL_SECONDS if mode == "sampled" else None,
+                       logical_processors)
+        for mode in order
+    }
+
+
+def compare_pair(cases):
+    control = cases["control"]
+    sampled = cases["sampled"]
+    missing_slots = sampled["coverage"]["missing_due_slots"] - control["coverage"]["missing_due_slots"]
+    control_cpu = control["cpu_percent_of_logical_capacity"]
+    sampled_cpu = sampled["cpu_percent_of_logical_capacity"]
+    complete_dispatch = 2 * DURATION_SECONDS
+    matched_invocations = control["api_invocations"] == sampled["api_invocations"] == complete_dispatch
+    return {
+        "missing_due_slots": missing_slots,
+        "cpu_percentage_points": sampled_cpu - control_cpu
+        if sampled_cpu is not None and control_cpu is not None else None,
+        "dispatch_lateness_p95_ms": (
+            sampled["dispatch_lateness_ms_p95"] - control["dispatch_lateness_ms_p95"]
+            if matched_invocations else None
+        ),
+    }
+
+
+def run_counterbalanced(cli, root, logical_processors):
+    pairs = []
+    for index, order in enumerate(PAIR_ORDERS, start=1):
+        pair_root = root / f"pair-{index}"
+        pair_root.mkdir()
+        cases = run_pair(cli, pair_root, order, logical_processors)
+        pairs.append({"order": order, "cases": cases, "sampled_minus_control": compare_pair(cases)})
+    return pairs
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cli", required=True, type=Path, help="path to the built release CLI")
+    parser.add_argument("--counterbalanced", action="store_true",
+                        help="run two pairs in reversed order (four 30-second recordings)")
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("the loopback resource experiment requires Windows")
@@ -113,8 +154,10 @@ def main():
     }
     with tempfile.TemporaryDirectory(prefix="nd-loopback-resources-", dir=parent) as directory:
         root = Path(directory)
-        report["control"] = run_case(cli, root, "control", None, logical_processors)
-        report["sampled"] = run_case(cli, root, "sampled", SAMPLE_INTERVAL_SECONDS, logical_processors)
+        if args.counterbalanced:
+            report["pairs"] = run_counterbalanced(cli, root, logical_processors)
+        else:
+            report.update(run_pair(cli, root, PAIR_ORDERS[0], logical_processors))
     print(json.dumps(report, indent=2))
 
 

@@ -1,5 +1,15 @@
 # Project status and handoff
 
+## Order-balanced loopback resource comparison
+
+Branch `codex/counterbalance-loopback-sampling` starts from synchronized main `8f18bc428ab7c5849e84b59d4a5d67a503f6131e`, the [PR #22](https://github.com/ameenmahmood/network-diagnostics/pull/22) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49439050815) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49439050966).
+
+On 2026-12-14, `tools/loopback_resource_probe.py --counterbalanced` ran both orders using the same Windows build and release binary as the initial pair. All four 30-second recordings replayed with 60 replies and no gaps. Sampled-minus-control p95 dispatch delay was +1.06 ms and −1.50 ms. The child CPU differences also changed sign. Early and late handle ranges were 107–111 to 113 and 106 to 110. [Run instructions and results](docs/RESOURCE_MEASUREMENTS.md#compare-both-run-orders).
+
+Local checks passed 100 ordinary Rust tests, three native loopback checks, the isolated Ctrl+C smoke, 19 helper tests, strict Clippy, formatting, documentation and all three lockfile audits against revision `e38d1f9528843c0beafa140dfd9f646e74728dec`. The new tests verify pair order and that missing CPU or unequal invocation coverage leaves the associated difference unavailable. The next resource check should measure handle counts over a longer bounded loopback window to see whether they stabilize. External-path overhead and the 24-hour acceptance gate remain open.
+
+The reviewed six-file change `651775327986df0b75520b93be229f1ce97a655c` was pushed to the verified public origin. The remote head matched and the working tree was clean. Final hosted checks and merge state are tracked on the branch PR.
+
 ## Bounded loopback recorder resource measurements
 
 Branch `codex/measure-loopback-recorder` starts from synchronized main `f8dffda315cea55a9d259c9af4cb72ba4f440a99`, the [PR #21](https://github.com/ameenmahmood/network-diagnostics/pull/21) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49157603386) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49157603432).

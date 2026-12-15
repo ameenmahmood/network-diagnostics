@@ -75,3 +75,22 @@ CPU as a share of logical capacity divides child user plus kernel time by wall s
 On 2026-12-14, Windows build 26300 ran the control first using release CLI SHA256 `b70a7c0362b433ef50e48ab683dbd43142affd131ed57880f061ecfccf495618`. Both recordings replayed with all 60 replies, zero missing slots and zero scheduling-impaired observations. P95 dispatch lateness was 18.24 ms in the control and 18.47 ms in the sampled run. The child used 0.021% and 0.024% of logical CPU capacity, respectively. Across 121 memory samples the maximum private bytes and post-warm-up p95 were both 2.23 MiB. Both handle ranges were 110–110 and counter queries reported no errors.
 
 One fixed-order pair can surface obvious differences. It cannot isolate the sampler's effect from startup, caches or host activity. This loopback workload leaves external-path overhead, long-term growth and the 24-hour acceptance gate open.
+
+### Compare both run orders
+
+```powershell
+python -B tools/loopback_resource_probe.py --cli $cli --counterbalanced
+```
+
+This option runs four 30-second recordings, ordered control, sampled, sampled, control. Each condition runs first in one pair and second in the other. All four recordings replay independently. The report retains the results and order of each pair and gives differences as sampled minus control. A missing CPU reading leaves its difference null. Dispatch p95 differences require all 60 echo API invocations in each recording. Missing due slots remain visible even when a dispatch difference is unavailable.
+
+Reversing the order gives a check for a consistent difference across both positions. Two pairs can still reflect unrelated changes in background activity or other drift. The experiment estimates no confidence interval and sets no performance threshold. [NIST guidance on detecting run-order drift](https://www.itl.nist.gov/div898/handbook/pmd/section4/pmd443.htm).
+
+The 2026-12-14 comparison used the same Windows build and release binary as the first pair. All four recordings replayed with 60 replies, zero gaps and zero scheduling-impaired observations. Neither sampled run reported a counter error.
+
+| Pair order | Sampled minus control p95 dispatch delay | Sampled minus control CPU (percentage points) | Sampled private memory p95 | Sampled handles, early → late |
+| --- | ---: | ---: | ---: | --- |
+| Control, sampled | +1.06 ms | +0.0047 | 2.41 MiB | 107–111 → 113 |
+| Sampled, control | −1.50 ms | −0.0047 | 2.35 MiB | 106 → 110 |
+
+The dispatch and CPU differences changed sign between the two pairs. The late handle range was higher in both sampled runs. The experiment did not identify which handles changed or whether the counts would stabilize beyond 30 seconds.
