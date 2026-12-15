@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — replay observation windows
+
+- Show first and last observed schedule slots and latest completion for each replay target, clock segment and route epoch.
+
 ## Unreleased — local summary dispatch timing
 
 - Show final elapsed collection time and per-target echo API dispatch lateness in the local CLI summary. Local summary and replay share the dispatch calculation.

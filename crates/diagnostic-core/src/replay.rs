@@ -11,9 +11,18 @@ pub struct Group {
     pub target_id: String,
     pub segment_id: u64,
     pub route_epoch: u64,
+    pub observation_window: ObservationWindow,
     pub raw: Summary,
     pub quality_filtered: Summary,
 }
+
+#[derive(Debug, Serialize)]
+pub struct ObservationWindow {
+    pub first_scheduled_due_ns: u64,
+    pub last_scheduled_due_ns: u64,
+    pub latest_completion_ns: u64,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Report<'a> {
     pub analysis_version: &'static str,
@@ -75,6 +84,16 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
             target_id: items[0].target_id.clone(),
             segment_id: items[0].segment_id,
             route_epoch: items[0].route_epoch,
+            observation_window: ObservationWindow {
+                // Recording validation orders each target by scheduled sequence.
+                first_scheduled_due_ns: items[0].scheduled_due_ns,
+                last_scheduled_due_ns: items[items.len() - 1].scheduled_due_ns,
+                latest_completion_ns: items
+                    .iter()
+                    .map(|item| item.completed_ns)
+                    .max()
+                    .expect("replay groups are nonempty"),
+            },
             raw: summarize(items, false),
             quality_filtered: summarize(items, true),
         })

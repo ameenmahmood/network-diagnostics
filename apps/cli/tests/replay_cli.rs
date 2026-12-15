@@ -526,6 +526,7 @@ fn replay_separates_paths_and_preserves_legacy_gaps_and_quality_filtering() {
     let mut value: Value = serde_json::from_slice(&bytes).unwrap();
     value["events"] = json!([]);
     value["observations"][1]["scheduling_impaired"] = json!(true);
+    value["observations"][1]["completed_ns"] = json!(3_500_000_000u64);
     value["observations"][3]["segment_id"] = json!(1);
     value["observations"][3]["route_epoch"] = json!(1);
     value["observations"][4]["segment_id"] = json!(1);
@@ -544,6 +545,23 @@ fn replay_separates_paths_and_preserves_legacy_gaps_and_quality_filtering() {
     assert_eq!(report.groups[0].quality_filtered.jitter_pairs, 0);
     assert_eq!(report.groups[1].raw.jitter_ms, Some(10.0));
     assert_eq!(report.groups[1].raw.jitter_pairs, 1);
+    let report = serde_json::to_value(report).unwrap();
+    assert_eq!(
+        report["groups"][0]["observation_window"],
+        json!({
+            "first_scheduled_due_ns": 0,
+            "last_scheduled_due_ns": 2_000_000_000u64,
+            "latest_completion_ns": 3_500_000_000u64,
+        })
+    );
+    assert_eq!(
+        report["groups"][1]["observation_window"],
+        json!({
+            "first_scheduled_due_ns": 3_000_000_000u64,
+            "last_scheduled_due_ns": 4_000_000_000u64,
+            "latest_completion_ns": 4_000_000_100u64,
+        })
+    );
 }
 
 #[test]
