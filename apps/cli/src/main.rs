@@ -425,11 +425,25 @@ fn summary(store: &Store, session: &str) -> AppResult<()> {
             match diagnostic_core::anomaly::summarize_latency_spikes(&items) {
                 Some(spikes) => {
                     println!(
-                        "  latency spike crossings: eligible replies={} provisional={} baseline={}",
+                        "  latency spike crossings: eligible replies={} provisional={} baseline={} clusters={}",
                         spikes.evaluated_replies,
                         spikes.provisional_crossings,
-                        spikes.baseline_crossings
+                        spikes.baseline_crossings,
+                        spikes.crossing_clusters
                     );
+                    if let Some(cluster) = spikes
+                        .largest_crossing_cluster
+                        .filter(|cluster| cluster.crossing_count > 1)
+                    {
+                        let first =
+                            std::time::Duration::from_nanos(cluster.first_crossing_completed_ns);
+                        let last =
+                            std::time::Duration::from_nanos(cluster.last_crossing_completed_ns);
+                        println!(
+                            "  largest crossing cluster: {} crossings, completions {first:?} to {last:?}",
+                            cluster.crossing_count
+                        );
+                    }
                     if let Some(peak) = spikes.peak_crossing {
                         let completed = std::time::Duration::from_nanos(peak.completed_ns);
                         let stage = if peak.provisional {

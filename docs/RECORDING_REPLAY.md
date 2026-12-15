@@ -69,6 +69,8 @@ Replay validates the whole recording before emitting JSON. Analysis retains the 
 
 Replay evaluates recorded replies without the scheduling impairment flag in completion order, breaking ties by scheduled sequence. A new target, route epoch or clock segment starts its own baseline. The analysis operates on recorded replies and can differ from live event arrival order. Recorded anomaly event text remains a source claim. Crossing counts describe individual samples and leave episode duration and cause unresolved.
 
+`crossing_clusters` counts groups of crossings whose consecutive completion times are at most three seconds apart, with a new cluster after three eligible below-threshold replies. Missing, impaired or timed-out samples do not advance recovery. `largest_crossing_cluster` reports the first and last observed crossing completion times and crossing count for the largest cluster. Ties retain the earliest cluster. The field is null if there were no crossings. Times bound the recorded evidence and leave continuity and outage duration unknown.
+
 ## Verification
 
 The [dense synthetic shape](RESOURCE_MEASUREMENTS.md#v2-maximum-groupevent-shape) additionally checks exact 4,096-group/65,536-event acceptance, one-over-limit and out-of-order rejection, deterministic raw/filtered metrics and privacy on four targets/four clock segments. Its explicit resource measurement is limited to that fixture; it does not close broader fuzzing or performance/soak gates.
