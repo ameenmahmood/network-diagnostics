@@ -1,7 +1,10 @@
 //! Pure deterministic summaries of validated recordings; never launches probes.
-use crate::statistics::{Summary, summarize};
+use crate::{
+    anomaly::{Anomaly, Detector},
+    statistics::{Summary, summarize},
+};
 use diagnostic_model::{
-    Provenance, SendState,
+    Outcome, ProbeObservation, Provenance, SendState,
     recording::{RecordedState, Recording},
 };
 use serde::Serialize;
@@ -14,6 +17,24 @@ pub struct Group {
     pub observation_window: ObservationWindow,
     pub raw: Summary,
     pub quality_filtered: Summary,
+    pub latency_spikes: Option<LatencySpikes>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LatencySpikes {
+    pub evaluated_replies: usize,
+    pub provisional_crossings: usize,
+    pub baseline_crossings: usize,
+    pub peak_crossing: Option<SpikeCrossing>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SpikeCrossing {
+    pub sequence: u64,
+    pub completed_ns: u64,
+    pub api_rtt_ms: f64,
+    pub threshold_ms: f64,
+    pub provisional: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -26,6 +47,7 @@ pub struct ObservationWindow {
 #[derive(Debug, Serialize)]
 pub struct Report<'a> {
     pub analysis_version: &'static str,
+    pub spike_detection_version: &'static str,
     pub provenance: Provenance,
     pub reported_source_provenance: &'a Provenance,
     pub reported_source_state: RecordedState,
@@ -72,6 +94,56 @@ pub enum Coverage {
         complete_within_window: bool,
     },
 }
+
+fn latency_spikes(observations: &[ProbeObservation]) -> Option<LatencySpikes> {
+    let mut replies: Vec<_> = observations
+        .iter()
+        .filter(|item| item.outcome == Outcome::Reply && !item.scheduling_impaired)
+        .collect();
+    if replies.is_empty() {
+        return None;
+    }
+    replies.sort_unstable_by_key(|item| (item.completed_ns, item.sequence));
+    let mut summary = LatencySpikes {
+        evaluated_replies: replies.len(),
+        provisional_crossings: 0,
+        baseline_crossings: 0,
+        peak_crossing: None,
+    };
+    let mut detector = Detector::default();
+    for reply in replies {
+        for anomaly in detector.observe(reply) {
+            let Anomaly::LatencySpike {
+                threshold_ms,
+                provisional,
+            } = anomaly
+            else {
+                continue;
+            };
+            if provisional {
+                summary.provisional_crossings += 1;
+            } else {
+                summary.baseline_crossings += 1;
+            }
+            let api_rtt_ms = reply.api_rtt_ms.expect("validated reply has RTT");
+            if summary
+                .peak_crossing
+                .as_ref()
+                .is_none_or(|peak| api_rtt_ms > peak.api_rtt_ms)
+            {
+                summary.peak_crossing = Some(SpikeCrossing {
+                    sequence: reply.sequence,
+                    completed_ns: reply.completed_ns,
+                    api_rtt_ms,
+                    threshold_ms,
+                    provisional,
+                });
+            }
+        }
+    }
+    Some(summary)
+}
+
 pub fn analyze(recording: &Recording) -> Report<'_> {
     let groups = recording
         .observations()
@@ -96,6 +168,7 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
             },
             raw: summarize(items, false),
             quality_filtered: summarize(items, true),
+            latency_spikes: latency_spikes(items),
         })
         .collect();
     let config = recording.config();
@@ -142,6 +215,7 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
         .collect();
     Report {
         analysis_version: "icmp-summary-v2",
+        spike_detection_version: "icmp-median-mad-v1",
         provenance: Provenance::Replay,
         reported_source_provenance: recording.reported_provenance(),
         reported_source_state: recording.reported_state(),

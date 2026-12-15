@@ -665,6 +665,89 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
 }
 
 #[test]
+fn replay_recomputes_spikes_in_completion_order_and_resets_between_groups() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    let mut bytes = Vec::new();
+    store
+        .export_json("synthetic-source", &mut bytes, false)
+        .unwrap();
+    let mut source: Value = serde_json::from_slice(&bytes).unwrap();
+    let template = source["observations"][0].clone();
+    source["header"]["duration_seconds"] = json!(130);
+    source["events"] = json!([]);
+    source["observations"] = Value::Array(
+        (0..126u64)
+            .rev()
+            .map(|sequence| {
+                let mut item = template.clone();
+                let due = sequence * 1_000_000_000;
+                item["sequence"] = json!(sequence);
+                item["scheduled_due_ns"] = json!(due);
+                item["dispatched_ns"] = json!(due);
+                item["completed_ns"] = json!(due + 100);
+                item["api_rtt_ms"] = match sequence {
+                    120 | 121 => json!(100.0),
+                    122 => json!(200.0),
+                    123 => json!(900.0),
+                    124 => json!(251.0),
+                    125 => Value::Null,
+                    _ => json!(10.0),
+                };
+                if sequence == 119 {
+                    item["completed_ns"] = json!(120_500_000_000u64);
+                }
+                if sequence == 123 {
+                    item["scheduling_impaired"] = json!(true);
+                }
+                if sequence >= 124 {
+                    item["route_epoch"] = json!(1);
+                }
+                if sequence == 125 {
+                    item["segment_id"] = json!(1);
+                    item["outcome"] = json!("timeout");
+                }
+                item
+            })
+            .collect(),
+    );
+    let input = fixture.root.join("synthetic-spikes.json");
+    fs::write(&input, serde_json::to_vec(&source).unwrap()).unwrap();
+    let output = cli_ok(fixture.run(&input));
+    let report: Value = serde_json::from_slice(&output).unwrap();
+    assert_eq!(report["spike_detection_version"], "icmp-median-mad-v1");
+    assert_eq!(
+        report["groups"][0]["latency_spikes"],
+        json!({
+            "evaluated_replies": 123,
+            "provisional_crossings": 0,
+            "baseline_crossings": 2,
+            "peak_crossing": {
+                "sequence": 122, "completed_ns": 122_000_000_100u64,
+                "api_rtt_ms": 200.0, "threshold_ms": 50.0, "provisional": false
+            }
+        })
+    );
+    assert_eq!(
+        report["groups"][1]["latency_spikes"],
+        json!({
+            "evaluated_replies": 1,
+            "provisional_crossings": 1,
+            "baseline_crossings": 0,
+            "peak_crossing": {
+                "sequence": 124, "completed_ns": 124_000_000_100u64,
+                "api_rtt_ms": 251.0, "threshold_ms": 250.0, "provisional": true
+            }
+        })
+    );
+    assert_eq!(report["groups"][2]["latency_spikes"], Value::Null);
+    source["observations"].as_array_mut().unwrap().reverse();
+    fs::write(&input, serde_json::to_vec(&source).unwrap()).unwrap();
+    assert_eq!(cli_ok(fixture.run(&input)), output);
+    assert!(!fixture.root.join("untouched-runtime").exists());
+}
+
+#[test]
 fn replay_dispatch_lateness_uses_nearest_rank_and_includes_rejected_invocations() {
     let fixture = Fixture::new();
     let store = fixture.store();

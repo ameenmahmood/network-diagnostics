@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — replay latency spike evidence
+
+- Recompute observed latency spike crossings in offline replay. Each route and clock group reports warm-up and baseline counts with a bounded peak example.
+
 ## Unreleased — bounded spike threshold calculation
 
 - Compute the detector's exact median and median absolute deviation with one fixed-size scratch buffer.

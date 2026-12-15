@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Recomputed latency spike evidence in replay
+
+Branch `codex/replay-latency-spike-evidence` uses the shared detector in completion order for each target, clock segment and route epoch. The replay report counts provisional and baseline threshold crossings and includes one peak example with its applied threshold. Groups without eligible replies report unknown spike evidence. [Replay fields](docs/RECORDING_REPLAY.md#replay-latency-spike-evidence).
+
+Local verification passed 114 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, debug and release builds, strict Clippy, formatting and documentation. The shuffled fixture covers warm-up, completion ordering, impaired replies, path resets and unknown evidence. Eight isolated synthetic release runs preserved existing report fields. The long fixture took 344–347 ms with spike analysis enabled. [Resource measurements](docs/RESOURCE_MEASUREMENTS.md#offline-latency-spike-analysis).
+
+The parent [threshold calculation PR #38](https://github.com/ameenmahmood/network-diagnostics/pull/38) merged as `b1f714c6313a6dc96b780507055c79860b1bbd77`. Next, surface the independently recomputed evidence in local summaries.
+
 ## Bounded spike threshold calculation
 
 Branch `codex/bound-detector-median-work` computes the median and median absolute deviation using exact selection in one fixed-size buffer. The detector retains its chronological history and threshold policy. The new regression compares both medians against full sorting for all 181 warmed baseline sizes. [Threshold policy](docs/TELEMETRY_SPEC.md#initial-anomaly-policy).
