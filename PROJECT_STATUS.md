@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Joint timeout streak timing
+
+Branch `codex/locate-joint-timeout-streaks` reports the longest run of consecutive paired timeouts with its first and last due times. Gaps, ineligible samples, path changes and clock boundaries break consecutive runs. [Replay evidence](docs/RECORDING_REPLAY.md#paired-icmp-timeout-evidence).
+
+The local suite passed 119 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. Tests verify the first longest run, both timeline bounds, path and clock resets and unavailable evidence. The parent [exclusion coverage PR #46](https://github.com/ameenmahmood/network-diagnostics/pull/46) tracks its hosted verification. Live route variation, suspend and long-run checks remain open.
+
 ## Paired timeout slot exclusions
 
 Branch `codex/explain-excluded-timeout-slots` counts the reasons recorded slots cannot contribute to paired timeout outcomes. Slots with no observation on either target remain unknown without a reconciled end window. [Replay fields](docs/RECORDING_REPLAY.md#paired-icmp-timeout-evidence).

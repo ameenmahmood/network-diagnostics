@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — joint timeout streak timing
+
+- Locate the longest run of consecutive jointly observed ICMP timeouts in each replay target pair.
+
 ## Unreleased — paired timeout slot exclusions
 
 - Show why scheduled slots were excluded from pairwise timeout outcomes and count slots with neither observation when the end window is verified.
