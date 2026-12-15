@@ -60,6 +60,17 @@ Two portable tests verify exact-limit acceptance, expected raw/filtered counts/m
 
 The full v2 release run used CLI SHA256 `f9950f74a598593a4f238d9a87ddb977e3e7c68e973f98228fe249872c0a5dd1` and fixture SHA256 `9d947188309d5cfde4a14df0dbe4d9d216ed99b7742b94dd40f6c8a5abdb145b`, with UTC anchors 2026-12-06 21:59:13–21:59:21. All 38 contracts passed with no counter errors; input hashes matched and boundary/dense replay runtime directories stayed absent. The dense JSON is 10,531,428 bytes. Over three fresh CLI processes it took 80–95 ms wall and 62.5 ms reported CPU, with maximum observed OS peak working set 23.19 MiB, peak commit 25.98 MiB and maximum sampled private bytes 24.15 MiB (8–9 samples/process). Artifacts total 391,165,458 bytes. Sampling, counter precision, warm-cache/order and observer limitations above apply; this is not a general memory or speed guarantee.
 
+## Buffered replay output comparison
+
+On 2026-12-14 the dense fixture was replayed by two isolated release CLI binaries, with four fresh processes per binary in baseline, buffered, buffered, baseline, buffered, baseline, baseline, buffered order. Both builds included per-group observation windows. All eight runs produced the same 5,040,470 report bytes, passed the 4,096-group and 65,536-event checks, preserved the input hash and left the runtime directory absent. A separate run with a closed output pipe reported an I/O error and exited with status 1.
+
+| Release output path | Wall ms | OS peak working set MiB | OS peak commit MiB |
+| --- | ---: | ---: | ---: |
+| Whole report string | 90.3–260.4 | 23.18–23.22 | 25.89–25.99 |
+| Buffered writer | 91.0–288.2 | 23.14–23.20 | 25.95–25.98 |
+
+The buffered writer removes the whole-document serialization allocation. These measurements show similar process peaks and do not establish a speed or whole-process memory improvement. Sampling used the existing Windows resource harness with 9–13 samples per process. The sample includes the first launch of each binary. Cache, launch, counter timing and observer limitations above apply.
+
 ## Short loopback recorder experiment
 
 ```powershell
