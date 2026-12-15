@@ -6,7 +6,7 @@ Branch `codex/group-offline-spike-crossings` groups consecutive offline spike cr
 
 Local verification passed 116 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, debug and release builds, strict Clippy, formatting and documentation. Tests cover the three-second boundary, filtered rows, recovery and equal-length ties, with output checks through both CLI entry points. The 4,096-group dense synthetic replay produced 7,583,801 output bytes and left its input and absent runtime directory intact.
 
-The parent [late completion fix PR #41](https://github.com/ameenmahmood/network-diagnostics/pull/41) merged as `600cbe831b51daebb172a4919d9d9f6c6f671ec8`. Next, investigate repeated threshold work measured on long offline recordings.
+The parent [late completion fix PR #41](https://github.com/ameenmahmood/network-diagnostics/pull/41) merged as `600cbe831b51daebb172a4919d9d9f6c6f671ec8`. The reviewed change `e3c13fd7614a4c2837f81254275148a9843bc307` was pushed with a matching remote head and clean working tree. The branch PR tracks hosted checks. Next, investigate repeated threshold work measured on long offline recordings.
 
 ## Preserve the live baseline after late completions
 
