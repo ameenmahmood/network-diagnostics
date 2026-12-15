@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — local summary dispatch timing
+
+- Show final elapsed collection time and per-target echo API dispatch lateness in the local CLI summary. Local summary and replay share the dispatch calculation.
+
 ## Unreleased — cumulative UTC anchor deviation
 
 - Refresh the clock segment when UTC diverges by more than 100 ms from the current monotonic anchor, even when each individual adjustment is small.

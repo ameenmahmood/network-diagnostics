@@ -106,20 +106,7 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
             let boundary = gaps.partition_point(|gap| gap.target_id == target_id);
             let (target_gaps, remaining) = gaps.split_at(boundary);
             gaps = remaining;
-            // The validated recording bounds dispatch at or after its due time.
-            // An invocation can have a timestamp even if the API rejected it.
-            let mut lateness_ns: Vec<_> = target_observations
-                .iter()
-                .filter_map(|item| item.dispatched_ns.map(|ns| ns - item.scheduled_due_ns))
-                .collect();
-            let timed_echo_invocations = lateness_ns.len();
-            let dispatch_lateness_p95_ms = if timed_echo_invocations == 0 {
-                None
-            } else {
-                let rank = (95 * timed_echo_invocations).div_ceil(100) - 1;
-                let (_, ns, _) = lateness_ns.select_nth_unstable(rank);
-                Some(*ns as f64 / 1_000_000.0)
-            };
+            let timing = crate::statistics::dispatch_timing(target_observations);
             TargetCoverage {
                 target_id,
                 expected_due_slots,
@@ -129,8 +116,8 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
                     .filter(|item| item.send_state == SendState::ApiSubmitted)
                     .count(),
                 explicit_gap_slots: target_gaps.iter().map(|gap| gap.count).sum(),
-                timed_echo_invocations,
-                dispatch_lateness_p95_ms,
+                timed_echo_invocations: timing.timed_echo_invocations,
+                dispatch_lateness_p95_ms: timing.dispatch_lateness_p95_ms,
             }
         })
         .collect();

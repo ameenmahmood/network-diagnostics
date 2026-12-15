@@ -348,12 +348,13 @@ fn summary(store: &Store, session: &str) -> AppResult<()> {
             };
             let recorded = std::time::Duration::from_nanos(end.stop_horizon_ns);
             let planned = std::time::Duration::from_nanos(duration_ns);
+            let elapsed = std::time::Duration::from_nanos(end.actual_end_ns);
             println!(
                 "Stored scheduler window: {window} (recorded={recorded:?}, planned={planned:?}, stop={}). Expected due slots per target={}. Missing due slots (all targets)={}.",
                 end.stop_reason, end.expected_slots_per_target, end.missing_due_slots
             );
             println!(
-                "Scheduler slot counts describe collection. See probe outcomes below for replies, timeouts and unavailable targets."
+                "Final elapsed time: {elapsed:?}. Scheduler slot counts describe collection. See probe outcomes below for replies, timeouts and unavailable targets."
             );
         }
         Ok(None) => println!("Scheduler coverage: unknown (no final coverage record)."),
@@ -365,6 +366,14 @@ fn summary(store: &Store, session: &str) -> AppResult<()> {
     for target in 0..header.config.targets.len() {
         let id = format!("t{target}");
         let items = store.observations(session, &id)?;
+        let timing = diagnostic_core::statistics::dispatch_timing(&items);
+        let p95 = timing
+            .dispatch_lateness_p95_ms
+            .map_or_else(|| "unavailable".into(), |ms| format!("{ms} ms"));
+        println!(
+            "{id} scheduler dispatch lateness p95={p95} (timed echo API invocations={})",
+            timing.timed_echo_invocations
+        );
         let mut groups = std::collections::BTreeMap::<(u64, u64), Vec<_>>::new();
         for item in items {
             groups

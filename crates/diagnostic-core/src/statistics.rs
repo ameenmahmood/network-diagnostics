@@ -1,4 +1,34 @@
-use diagnostic_model::{Outcome, ProbeObservation};
+use diagnostic_model::{Outcome, ProbeObservation, SendState};
+
+#[derive(Debug, PartialEq)]
+pub struct DispatchTiming {
+    pub timed_echo_invocations: usize,
+    pub dispatch_lateness_p95_ms: Option<f64>,
+}
+
+/// Scheduler lateness for one target, including timed submissions the echo API rejected.
+pub fn dispatch_timing(observations: &[ProbeObservation]) -> DispatchTiming {
+    let mut lateness_ns: Vec<_> = observations
+        .iter()
+        .filter(|item| item.send_state != SendState::NotAttempted)
+        .filter_map(|item| {
+            let dispatch = item.dispatched_ns.filter(|&ns| ns <= item.completed_ns)?;
+            dispatch.checked_sub(item.scheduled_due_ns)
+        })
+        .collect();
+    let timed_echo_invocations = lateness_ns.len();
+    let dispatch_lateness_p95_ms = if timed_echo_invocations == 0 {
+        None
+    } else {
+        let rank = (95 * timed_echo_invocations).div_ceil(100) - 1;
+        let (_, ns, _) = lateness_ns.select_nth_unstable(rank);
+        Some(*ns as f64 / 1_000_000.0)
+    };
+    DispatchTiming {
+        timed_echo_invocations,
+        dispatch_lateness_p95_ms,
+    }
+}
 
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 pub struct Summary {
@@ -106,7 +136,6 @@ pub fn median(sorted: &[f64]) -> f64 {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use diagnostic_model::SendState;
     pub fn observation(sequence: u64, value: Option<f64>) -> ProbeObservation {
         ProbeObservation {
             target_id: "t0".into(),
@@ -127,6 +156,34 @@ pub(crate) mod tests {
             native_error: None,
             reason: None,
         }
+    }
+    #[test]
+    fn ignores_absent_and_inconsistent_dispatch_times() {
+        let mut untimed = observation(1, Some(12.0));
+        untimed.dispatched_ns = None;
+        let mut premature = observation(2, Some(12.0));
+        premature.dispatched_ns = Some(premature.scheduled_due_ns - 1);
+        let mut after_completion = observation(3, Some(12.0));
+        after_completion.dispatched_ns = Some(after_completion.completed_ns + 1);
+        let mut skipped = observation(4, None);
+        skipped.outcome = Outcome::Skipped;
+        skipped.send_state = SendState::NotAttempted;
+        let mut samples = vec![untimed, premature, after_completion, skipped];
+        assert_eq!(
+            dispatch_timing(&samples),
+            DispatchTiming {
+                timed_echo_invocations: 0,
+                dispatch_lateness_p95_ms: None,
+            }
+        );
+        samples.push(observation(0, Some(10.0)));
+        assert_eq!(
+            dispatch_timing(&samples),
+            DispatchTiming {
+                timed_echo_invocations: 1,
+                dispatch_lateness_p95_ms: Some(0.0),
+            }
+        );
     }
     #[test]
     fn golden_denominators_percentiles_and_gap_jitter() {
