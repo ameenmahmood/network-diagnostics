@@ -248,6 +248,7 @@ fn summary_distinguishes_short_windows_missing_slots_and_unknown_coverage() {
             "t1 scheduler dispatch lateness p95=unavailable (timed echo API invocations=0)"
         ));
         assert!(report.contains("replies=1"));
+        assert!(report.contains("longest timeout streak (slots): raw=0, quality-filtered=0"));
         assert!(report.contains("ICMP timeouts alone do not establish application packet loss"));
     }
 }
@@ -488,6 +489,7 @@ fn actual_exports_round_trip_and_replay_never_echoes_sensitive_metadata() {
         assert_eq!(report.groups[0].raw.jitter_ms, Some(10.0));
         assert_eq!(report.groups[0].raw.jitter_pairs, 2);
         assert_eq!(report.groups[0].raw.timeout_rate, Some(0.2));
+        assert_eq!(report.groups[0].raw.longest_timeout_streak, Some(1));
         let input = fixture.root.join(format!("recording-{sensitive}.json"));
         std::fs::write(&input, &bytes).unwrap();
         let first = fixture.run(&input);

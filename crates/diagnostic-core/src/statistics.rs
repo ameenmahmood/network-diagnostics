@@ -48,6 +48,7 @@ pub struct Summary {
     pub p99_ms: Option<f64>,
     pub max_ms: Option<f64>,
     pub timeout_rate: Option<f64>,
+    pub longest_timeout_streak: Option<u64>,
     pub jitter_ms: Option<f64>,
     pub jitter_pairs: u64,
 }
@@ -59,6 +60,8 @@ pub fn summarize(observations: &[ProbeObservation], quality_filtered: bool) -> S
     let mut values = Vec::new();
     let mut prior: Option<&ProbeObservation> = None;
     let mut jitter_sum = 0.0;
+    let mut timeout_streak = 0;
+    let mut longest_timeout_streak = 0;
     for item in observations {
         if item.scheduling_impaired {
             result.impaired += 1;
@@ -67,29 +70,39 @@ pub fn summarize(observations: &[ProbeObservation], quality_filtered: bool) -> S
             prior = None;
             continue;
         }
+        let previous = prior.filter(|p| {
+            p.target_id == item.target_id
+                && p.segment_id == item.segment_id
+                && p.route_epoch == item.route_epoch
+                && p.sequence.checked_add(1) == Some(item.sequence)
+        });
+        prior = None;
         match item.outcome {
             Outcome::Reply => {
                 if let Some(rtt) = item.api_rtt_ms.filter(|v| v.is_finite() && *v >= 0.0) {
                     result.replies += 1;
                     values.push(rtt);
-                    if let Some(previous) = prior.filter(|p| {
-                        p.target_id == item.target_id
-                            && p.segment_id == item.segment_id
-                            && p.route_epoch == item.route_epoch
-                            && p.sequence.checked_add(1) == Some(item.sequence)
-                    }) {
-                        jitter_sum += (rtt - previous.api_rtt_ms.unwrap()).abs();
+                    if let Some(previous_rtt) = previous
+                        .filter(|p| p.outcome == Outcome::Reply)
+                        .and_then(|p| p.api_rtt_ms)
+                    {
+                        jitter_sum += (rtt - previous_rtt).abs();
                         result.jitter_pairs += 1;
                     }
                     prior = Some(item);
                 } else {
                     result.other += 1;
-                    prior = None;
                 }
             }
             Outcome::Timeout => {
                 result.timeouts += 1;
-                prior = None;
+                timeout_streak = if previous.is_some_and(|p| p.outcome == Outcome::Timeout) {
+                    timeout_streak + 1
+                } else {
+                    1
+                };
+                longest_timeout_streak = longest_timeout_streak.max(timeout_streak);
+                prior = Some(item);
             }
             _ => {
                 result.other += 1;
@@ -101,13 +114,13 @@ pub fn summarize(observations: &[ProbeObservation], quality_filtered: bool) -> S
                     Outcome::TargetUnavailable => result.unavailable += 1,
                     _ => {}
                 }
-                prior = None;
             }
         }
     }
     let denominator = result.replies + result.timeouts;
     if denominator > 0 {
         result.timeout_rate = Some(result.timeouts as f64 / denominator as f64);
+        result.longest_timeout_streak = Some(longest_timeout_streak);
     }
     if !values.is_empty() {
         values.sort_by(f64::total_cmp);
@@ -185,6 +198,60 @@ pub(crate) mod tests {
             }
         );
     }
+    #[test]
+    fn timeout_streaks_break_at_missing_filtered_and_changed_slots() {
+        let first = observation(0, None);
+        let mut impaired = observation(1, None);
+        impaired.scheduling_impaired = true;
+        let consecutive = [first.clone(), impaired, observation(2, None)];
+        assert_eq!(
+            summarize(&consecutive, false).longest_timeout_streak,
+            Some(3)
+        );
+        assert_eq!(
+            summarize(&consecutive, true).longest_timeout_streak,
+            Some(1)
+        );
+
+        let mut changed_route = observation(1, None);
+        changed_route.route_epoch = 1;
+        let mut changed_clock = observation(1, None);
+        changed_clock.segment_id = 1;
+        let mut changed_target = observation(1, None);
+        changed_target.target_id = "t1".into();
+        for second in [
+            observation(2, None),
+            changed_route,
+            changed_clock,
+            changed_target,
+        ] {
+            assert_eq!(
+                summarize(&[first.clone(), second], false).longest_timeout_streak,
+                Some(1)
+            );
+        }
+        let reply = observation(1, Some(10.0));
+        assert_eq!(
+            summarize(std::slice::from_ref(&reply), false).longest_timeout_streak,
+            Some(0)
+        );
+        assert_eq!(
+            summarize(&[first.clone(), reply, observation(2, None)], false).longest_timeout_streak,
+            Some(1)
+        );
+        let mut unavailable = observation(1, None);
+        unavailable.outcome = Outcome::TargetUnavailable;
+        unavailable.send_state = SendState::NotAttempted;
+        assert_eq!(
+            summarize(std::slice::from_ref(&unavailable), false).longest_timeout_streak,
+            None
+        );
+        assert_eq!(
+            summarize(&[first, unavailable, observation(2, None)], false).longest_timeout_streak,
+            Some(1)
+        );
+    }
+
     #[test]
     fn golden_denominators_percentiles_and_gap_jitter() {
         let samples: Vec<_> = [Some(10.0), Some(20.0), None, Some(40.0), Some(50.0)]

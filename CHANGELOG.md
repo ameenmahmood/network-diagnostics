@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — observed echo timeout streaks
+
+- Report the longest consecutive ICMP timeout streak in local summary and replay. Missing slots, other outcomes and changed paths break streaks.
+
 ## Unreleased — replay wire data lifetime
 
 - Release validated event payloads before replay analysis. Keep the event count, typed end coverage and skipped ranges used by the report.
