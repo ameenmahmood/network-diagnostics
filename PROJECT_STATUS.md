@@ -6,7 +6,7 @@ Branch `codex/scope-replay-group-timing` adds a monotonic observation window to 
 
 Local verification passed 110 ordinary Windows Rust tests, three native loopback checks, the isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. A shuffled synthetic fixture verifies an earlier scheduled row can have the latest completion, even across the next group's first due time. The existing dense shape exercises 4,096 groups. Next, stream the replay report to bound memory used during JSON output.
 
-This branch builds on [local summary PR #31](https://github.com/ameenmahmood/network-diagnostics/pull/31). Hosted checks and merge state are tracked on the branch PR.
+This branch builds on [local summary PR #31](https://github.com/ameenmahmood/network-diagnostics/pull/31), merged as `19efcb00bd2b2b8c2d146321a05c81380c50e51b`. The reviewed replay change `c0d6a82ab2bab5f2020ac2671fe70a74042f487f` was pushed to the verified origin with a matching head and a clean tree. Hosted checks and merge state are tracked on the branch PR.
 
 ## Local summary dispatch timing
 
