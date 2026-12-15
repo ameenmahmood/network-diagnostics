@@ -6,7 +6,7 @@ Branch `codex/replay-latency-spike-evidence` uses the shared detector in complet
 
 Local verification passed 114 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, debug and release builds, strict Clippy, formatting and documentation. The shuffled fixture covers warm-up, completion ordering, impaired replies, path resets and unknown evidence. Eight isolated synthetic release runs preserved existing report fields. The long fixture took 344–347 ms with spike analysis enabled. [Resource measurements](docs/RESOURCE_MEASUREMENTS.md#offline-latency-spike-analysis).
 
-The parent [threshold calculation PR #38](https://github.com/ameenmahmood/network-diagnostics/pull/38) merged as `b1f714c6313a6dc96b780507055c79860b1bbd77`. Next, surface the independently recomputed evidence in local summaries.
+The parent [threshold calculation PR #38](https://github.com/ameenmahmood/network-diagnostics/pull/38) merged as `b1f714c6313a6dc96b780507055c79860b1bbd77`. The reviewed replay change `6f3b288975bf7ef69068faee7416fd8ebcdf1eec` was pushed with a matching remote head and clean tree. The branch PR tracks hosted checks. Next, surface the independently recomputed evidence in local summaries.
 
 ## Bounded spike threshold calculation
 
