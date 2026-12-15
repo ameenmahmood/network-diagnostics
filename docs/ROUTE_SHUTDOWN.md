@@ -22,6 +22,23 @@ Native API invocation time is captured adjacent to the call under the gate and r
 
 Shutdown is cooperative, with no `abort_all` or early freeing of native buffers. A started blocking task cannot be safely assumed cancelled by dropping/aborting its task handle. [Tokio blocking-task contract](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html). An OS-blocked route query or native call may delay draining beyond the nominal timeout; a hard shutdown bound, native denial/cancellation race matrix and resource soak are still unverified. External abortion of the coordinator future is not a supported shutdown API. Forced process termination is handled separately by database crash recovery.
 
+## Windows collector handle audit
+
+| Operation | Ownership |
+| --- | --- |
+| Destination route lookup | The caller supplies route and source output storage. The collector retains no handle from the query. [GetBestRoute2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getbestroute2) |
+| Route watch | One notification registration per monitor. Drop cancels the registration outside the callback. The callback context stays alive until cancellation succeeds. [NotifyRouteChange2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-notifyroutechange2), [CancelMibChangeNotify2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-cancelmibchangenotify2) |
+| IPv4 echo | Each attempt owns an ICMP handle and a completion event. They remain live through asynchronous completion. Only a successful event creation gets a cleanup owner. [CreateEventW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventw), [CloseHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-closehandle) |
+| IPv6 echo | Each attempt owns one ICMP handle. The synchronous request returns before that handle is closed on the normal path. [IcmpCloseHandle](https://learn.microsoft.com/en-us/windows/win32/api/icmpapi/nf-icmpapi-icmpclosehandle) |
+
+The optional audit runs in a separate collector test process. It warms each operation once, then prints the total process handle count after each of four repetitions. Actual echo starts are paced at least one second apart and use loopback only. The expired-deadline cases construct and release their handles without submitting an echo. The result covers the handle count after each operation. It cannot name individual handles or separate first-use Windows initialization from other activity in the test process. [GetProcessHandleCount](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesshandlecount).
+
+```powershell
+.\tools\dev.ps1 -CargoArgs @('test','-p','collector-windows','--test','handle_ownership','--locked','native_handle_ownership','--','--ignored','--exact','--nocapture')
+```
+
+On 2026-12-14, three fresh audit processes on Windows build 26300 showed the same pattern. After the warm-up echo, the first measured IPv4 echo was followed by a rise of two process handles. The next three IPv4 measurements stayed at that new count. Each of the other five stages stayed at its own warmed baseline, including both expired-deadline stages. The fixed stage order and process-wide counter leave the identity and ownership of those two handles unresolved.
+
 ## Evidence and limits
 
 - The opt-in Windows CLI discovery test checks `discover --for-target` for both loopback families. It matches the Windows-selected source and route interface to the software loopback adapter using the adapter LUID and the index for that address family. An unspecified next hop yields the explicit on-link result. The test retains only assertions, including that the temporary runtime stays empty. The raw adapter inventory stays out of test logs. [Windows route row contract](https://learn.microsoft.com/en-us/windows/desktop/api/netioapi/ns-netioapi-mib_ipforward_row2), [Windows adapter address fields](https://learn.microsoft.com/en-us/windows/win32/api/iptypes/ns-iptypes-ip_adapter_addresses_lh).

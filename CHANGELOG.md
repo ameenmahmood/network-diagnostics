@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Windows collector handle ownership
+
+- Check for a successful IPv4 event creation before assigning its cleanup owner. Add a repeatable Windows experiment that samples handle counts after individual route and loopback operations.
+
 ## Unreleased — longer loopback handle-count check
 
 - Add an opt-in three-minute Windows loopback recording with handle counts summarized by elapsed-time window. The report includes sample counts and leaves windows without measurements unavailable.

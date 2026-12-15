@@ -119,3 +119,5 @@ On 2026-12-14, the same release binary on Windows build 26300 saved and replayed
 | 150–180 | 120 | 112 | 112 |
 
 The count was 110 throughout seconds 30–90. It reached an observed peak of 120 before returning to 110 and ended with 30 seconds at 112. This run shows periods of stability and a net increase of two handles from second 30 to the final window. The cause of those changes and stability over longer durations remain open.
+
+A separate [collector handle audit](ROUTE_SHUTDOWN.md#windows-collector-handle-audit) reproduced a two-handle step during the isolated IPv4 echo stage across three fresh processes. It did not reproduce ongoing growth across the next three IPv4 echoes. The fixed-order audit reports process totals, so the relationship to the recorder's later step and observed peak remains unverified.
