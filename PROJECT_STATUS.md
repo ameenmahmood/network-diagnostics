@@ -8,6 +8,8 @@ On 2026-12-14, three fresh collector audit processes on Windows build 26300 with
 
 Local checks passed 100 ordinary Rust tests, three native loopback checks, the isolated Ctrl+C smoke, three handle audit runs, 20 Python helper tests, strict Clippy, formatting, a workspace debug build, documentation and the three lockfile audits against revision `e38d1f9528843c0beafa140dfd9f646e74728dec`. The event-creation failure branch was reviewed against the Windows contract. The observed two-handle step leaves the handle types, the relationship to the CLI's three-minute run and long-duration stability open. Next resource work can isolate first-use effects by reversing the family order within fresh test processes.
 
+The reviewed seven-file change `af5e2b2333067c55705908c4f2ca7cce57ef0fc8` was pushed to the verified public origin. The remote head matched and the working tree was clean. Final hosted checks and merge state are tracked on the branch PR.
+
 ## Three-minute loopback handle-count check
 
 Branch `codex/measure-loopback-handle-trend` starts from synchronized main `838698cb2f96d82d6c99a7c0e4d1558a9ccede26`, the [PR #23](https://github.com/ameenmahmood/network-diagnostics/pull/23) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49440903207) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49440903322).
