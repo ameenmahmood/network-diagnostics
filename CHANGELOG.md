@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — loopback recorder resource sampling
+
+- Add an opt-in Windows experiment that compares scheduling coverage with and without periodic process sampling. It reports CPU time, private memory and early and late handle counts for a bounded dual-stack loopback workload.
+
 ## Unreleased — Windows console stop validation
 
 - Add a Windows CI smoke check that sends Ctrl+C to an isolated dual-stack loopback monitor and verifies the saved early-stop window by replaying its export.

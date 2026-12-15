@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Bounded loopback recorder resource measurements
+
+Branch `codex/measure-loopback-recorder` starts from synchronized main `f8dffda315cea55a9d259c9af4cb72ba4f440a99`, the [PR #21](https://github.com/ameenmahmood/network-diagnostics/pull/21) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49157603386) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49157603432).
+
+On 2026-12-14, `tools/loopback_resource_probe.py` ran a fixed-order control and sampled 30-second IPv4/IPv6 loopback pair using separate disposable runtimes. Both recordings replayed with 60 replies and no gaps. The sampled run reported 2.23 MiB p95 private memory after warm-up and 110 handles in both five-second comparison windows. P95 dispatch lateness was 18.24 ms and 18.47 ms, respectively. The helper reuses the query-only process counters in `tools/resource_probe.py`. [Reproduction, measurements and limits](docs/RESOURCE_MEASUREMENTS.md#short-loopback-recorder-experiment).
+
+Local checks passed the release build, 100 ordinary Rust tests, three native loopback checks, the isolated Ctrl+C smoke, 17 helper tests, strict Clippy, formatting, documentation and three lockfile audits against advisory database revision `e38d1f9528843c0beafa140dfd9f646e74728dec`. The experimental pair has no timing threshold in CI. The next resource step is to collect bounded evidence across longer windows or repeated order-balanced comparisons. External-path overhead, causal observer effects and the 24-hour acceptance run remain open.
+
 ## Isolated Windows Ctrl+C validation
 
 Branch `codex/verify-windows-console-stop` starts from synchronized main `1f6bde6fc4ecf179bf4b37750064396b2add8b11`, the [PR #20](https://github.com/ameenmahmood/network-diagnostics/pull/20) merge. Main passed [Rust and advisory CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49149812646) and [documentation CI](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49149812704).

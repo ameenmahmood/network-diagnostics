@@ -84,19 +84,33 @@ class ProbeContracts(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="synthetic-probe-test-") as directory:
             root = Path(directory)
             # A sleeping child gives the query-only handle a stable read window.
+            handles = []
             result = probe.measure([sys.executable, "-c", "import time; time.sleep(0.1)"],
-                                   "counter", root, os.environ.copy())
+                                   "counter", root, os.environ.copy(),
+                                   observe=lambda _, counters, __: handles.append(counters.handle_count()))
             self.assertEqual(result["exit_code"], 0)
             self.assertFalse(result["timed_out"])
             self.assertIsNotNone(result["cpu_seconds"])
             self.assertGreater(result["memory_samples"], 0)
             self.assertGreater(result["max_observed_os_peak_working_set_bytes"], 0)
             self.assertGreater(result["max_observed_os_peak_commit_bytes"], 0)
+            self.assertTrue(any(value is not None and value > 0 for value in handles))
             with patch.object(probe, "TIMEOUT_SECONDS", 0.05):
                 limited = probe.measure([sys.executable, "-c", "import time; time.sleep(10)"],
                                         "timeout", root, os.environ.copy())
             self.assertTrue(limited["timed_out"])
             self.assertNotEqual(limited["exit_code"], 0)
+
+    @unittest.skipUnless(os.name == "nt", "Windows process counters only")
+    def test_wait_only_control_collects_cpu_without_periodic_memory_queries(self):
+        with tempfile.TemporaryDirectory(prefix="synthetic-probe-test-") as directory:
+            with patch.object(probe.WindowsCounters, "memory", side_effect=AssertionError):
+                result = probe.measure([sys.executable, "-c", "pass"], "control", Path(directory),
+                                       os.environ.copy(), sample_interval=None)
+            self.assertEqual(result["exit_code"], 0)
+            self.assertIsNotNone(result["cpu_seconds"])
+            self.assertEqual(result["memory_samples"], 0)
+            self.assertIsNone(result["max_sampled_private_bytes"])
 
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
-# Synthetic storage and replay resource measurements
+# Resource measurements
 
 Experiment v1, 2026-12-05; extended v2, 2026-12-06. These are bounded offline size/boundary checks on one Windows development machine, not monitoring-overhead, cold-cache, game-impact or soak acceptance results. No external probes, real user database/backup, pruning, system changes, installations or host fault injection were used. Raw generated data and per-process measurements remain outside Git/OneDrive; only synthetic fixture definitions and aggregate findings are committed.
+
+The [short loopback recorder experiment](#short-loopback-recorder-experiment) measures a separate, active workload.
 
 ## Reproduction and bounds
 
@@ -57,3 +59,19 @@ The fixed `dense_paths_events_v1` fixture is shared by portable integration test
 Two portable tests verify exact-limit acceptance, expected raw/filtered counts/means/timeout rates, no jitter bridge across filtered/timeout/path gaps, source-text privacy and observation-order invariance. Three negative cases add one group, add one event, and regress event ordering. They must reject with bounded errors. These chosen boundary cases are not coverage-guided fuzzing or proof that all accepted payload combinations are safe.
 
 The full v2 release run used CLI SHA256 `f9950f74a598593a4f238d9a87ddb977e3e7c68e973f98228fe249872c0a5dd1` and fixture SHA256 `9d947188309d5cfde4a14df0dbe4d9d216ed99b7742b94dd40f6c8a5abdb145b`, with UTC anchors 2026-12-06 21:59:13–21:59:21. All 38 contracts passed with no counter errors; input hashes matched and boundary/dense replay runtime directories stayed absent. The dense JSON is 10,531,428 bytes. Over three fresh CLI processes it took 80–95 ms wall and 62.5 ms reported CPU, with maximum observed OS peak working set 23.19 MiB, peak commit 25.98 MiB and maximum sampled private bytes 24.15 MiB (8–9 samples/process). Artifacts total 391,165,458 bytes. Sampling, counter precision, warm-cache/order and observer limitations above apply; this is not a general memory or speed guarantee.
+
+## Short loopback recorder experiment
+
+```powershell
+.\tools\dev.ps1 -CargoArgs @('build','--release','--locked','-p','network-diagnostic')
+$cli = Join-Path $env:LOCALAPPDATA 'NetworkDiagnosticDev\target\release\network-diagnostic.exe'
+python -B tools/loopback_resource_probe.py --cli $cli
+```
+
+The opt-in experiment runs two fresh 30-second recordings at one probe per second per target, using IPv4 and IPv6 loopback only. The control waits for exit and queries total child CPU time. The second run also samples memory and handles at a nominal 250 ms interval. Both recordings use separate disposable runtimes outside source and OneDrive. They are exported with default redaction and verified with strict replay. Only aggregate results and binary provenance are printed. Each child has a 60-second watchdog and a checked output limit.
+
+CPU as a share of logical capacity divides child user plus kernel time by wall seconds and logical processor count. The private-byte p95 excludes the first five seconds. Handle ranges cover seconds 5–10 and 25–30. The scheduling comparison reports recorded gaps, scheduling impairment and p95 elapsed time from scheduled slot to echo API dispatch among recorded invocations. Sub-second sampling can miss short peaks. Missing counter readings stay null and numeric errors are reported. [Windows process time](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes), [Windows handle counts](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesshandlecount).
+
+On 2026-12-14, Windows build 26300 ran the control first using release CLI SHA256 `b70a7c0362b433ef50e48ab683dbd43142affd131ed57880f061ecfccf495618`. Both recordings replayed with all 60 replies, zero missing slots and zero scheduling-impaired observations. P95 dispatch lateness was 18.24 ms in the control and 18.47 ms in the sampled run. The child used 0.021% and 0.024% of logical CPU capacity, respectively. Across 121 memory samples the maximum private bytes and post-warm-up p95 were both 2.23 MiB. Both handle ranges were 110–110 and counter queries reported no errors.
+
+One fixed-order pair can surface obvious differences. It cannot isolate the sampler's effect from startup, caches or host activity. This loopback workload leaves external-path overhead, long-term growth and the 24-hour acceptance gate open.

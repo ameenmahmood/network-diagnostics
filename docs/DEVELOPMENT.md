@@ -1,6 +1,6 @@
 # Phase 1 development and CLI usage
 
-The authorized [isolated fuzzing smoke](FUZZING.md) completed on 2026-12-10: 20,000 total engine executions with ASan/coverage and no observed findings. Optional fuzz tools/caches/builds stay beneath the external development fuzz directory. `python -B -m unittest discover -s tools/tests -p 'test_*.py'` runs the sixteen ordinary helper contracts without starting a fuzz campaign; the separate smoke command is explicit and bounded. Product Rust remains 1.100.1.
+The authorized [isolated fuzzing smoke](FUZZING.md) completed on 2026-12-10: 20,000 total engine executions with ASan/coverage and no observed findings. Optional fuzz tools/caches/builds stay beneath the external development fuzz directory. `python -B -m unittest discover -s tools/tests -p 'test_*.py'` runs the ordinary helper contracts. The separate fuzz smoke command is explicit and bounded. Product Rust remains 1.100.1.
 
 The [fuzzing preparation guide](FUZZING.md) documents stable oracle tests and `python -B tools/prepare_fuzz.py`, which only writes a fresh external candidate workspace. It installs/runs no engine; the separately authorized setup and smoke results are recorded in that guide.
 
