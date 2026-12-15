@@ -405,13 +405,22 @@ fn summary(store: &Store, session: &str) -> AppResult<()> {
                 "  unreachable={} local_errors={} skipped={} cancelled={} target_unavailable={}",
                 raw.unreachable, raw.local_errors, raw.skipped, raw.cancelled, raw.unavailable
             );
-            let streak = |value: Option<u64>| {
-                value.map_or_else(|| "unavailable".into(), |slots| slots.to_string())
+            let streak = |stats: &diagnostic_core::statistics::Summary| {
+                let Some(slots) = stats.longest_timeout_streak else {
+                    return "unavailable".into();
+                };
+                if let Some(window) = &stats.longest_timeout_streak_window {
+                    let first = std::time::Duration::from_nanos(window.first_scheduled_due_ns);
+                    let last = std::time::Duration::from_nanos(window.last_scheduled_due_ns);
+                    format!("{slots} (session due times {first:?} to {last:?})")
+                } else {
+                    slots.to_string()
+                }
             };
             println!(
                 "  longest timeout streak (slots): raw={}, quality-filtered={}",
-                streak(raw.longest_timeout_streak),
-                streak(filtered.longest_timeout_streak)
+                streak(&raw),
+                streak(&filtered)
             );
         }
     }

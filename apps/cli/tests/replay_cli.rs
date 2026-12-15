@@ -511,6 +511,10 @@ fn actual_exports_round_trip_and_replay_never_echoes_sensitive_metadata() {
         assert_eq!(parsed["coverage"]["full_configured_duration"], true);
         assert_eq!(parsed["coverage"]["stop_reason"], "duration");
         assert_eq!(parsed["coverage"]["actual_end_ns"], 5_000_000_000u64);
+        assert_eq!(
+            parsed["groups"][0]["raw"]["longest_timeout_streak_window"],
+            json!({"first_scheduled_due_ns": 2_000_000_000u64, "last_scheduled_due_ns": 2_000_000_000u64})
+        );
         summaries.push(parsed["groups"].clone());
     }
     assert_eq!(summaries[0], summaries[1]);

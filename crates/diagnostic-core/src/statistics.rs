@@ -30,6 +30,12 @@ pub fn dispatch_timing(observations: &[ProbeObservation]) -> DispatchTiming {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct TimeoutStreakWindow {
+    pub first_scheduled_due_ns: u64,
+    pub last_scheduled_due_ns: u64,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 pub struct Summary {
     pub replies: u64,
@@ -49,6 +55,7 @@ pub struct Summary {
     pub max_ms: Option<f64>,
     pub timeout_rate: Option<f64>,
     pub longest_timeout_streak: Option<u64>,
+    pub longest_timeout_streak_window: Option<TimeoutStreakWindow>,
     pub jitter_ms: Option<f64>,
     pub jitter_pairs: u64,
 }
@@ -61,6 +68,7 @@ pub fn summarize(observations: &[ProbeObservation], quality_filtered: bool) -> S
     let mut prior: Option<&ProbeObservation> = None;
     let mut jitter_sum = 0.0;
     let mut timeout_streak = 0;
+    let mut timeout_streak_start_ns = 0;
     let mut longest_timeout_streak = 0;
     for item in observations {
         if item.scheduling_impaired {
@@ -96,12 +104,19 @@ pub fn summarize(observations: &[ProbeObservation], quality_filtered: bool) -> S
             }
             Outcome::Timeout => {
                 result.timeouts += 1;
-                timeout_streak = if previous.is_some_and(|p| p.outcome == Outcome::Timeout) {
-                    timeout_streak + 1
+                if previous.is_some_and(|p| p.outcome == Outcome::Timeout) {
+                    timeout_streak += 1;
                 } else {
-                    1
-                };
-                longest_timeout_streak = longest_timeout_streak.max(timeout_streak);
+                    timeout_streak = 1;
+                    timeout_streak_start_ns = item.scheduled_due_ns;
+                }
+                if timeout_streak > longest_timeout_streak {
+                    longest_timeout_streak = timeout_streak;
+                    result.longest_timeout_streak_window = Some(TimeoutStreakWindow {
+                        first_scheduled_due_ns: timeout_streak_start_ns,
+                        last_scheduled_due_ns: item.scheduled_due_ns,
+                    });
+                }
                 prior = Some(item);
             }
             _ => {
@@ -250,6 +265,33 @@ pub(crate) mod tests {
             summarize(&[first, unavailable, observation(2, None)], false).longest_timeout_streak,
             Some(1)
         );
+    }
+
+    #[test]
+    fn timeout_window_uses_scheduled_times_for_the_first_equal_length_streak() {
+        let mut late = observation(1, None);
+        late.completed_ns = 4_000_000_000;
+        let samples = [
+            observation(0, None),
+            late,
+            observation(2, Some(10.0)),
+            observation(3, None),
+            observation(4, None),
+        ];
+        let report = summarize(&samples, false);
+        assert_eq!(report.longest_timeout_streak, Some(2));
+        assert_eq!(
+            report.longest_timeout_streak_window,
+            Some(TimeoutStreakWindow {
+                first_scheduled_due_ns: 0,
+                last_scheduled_due_ns: 1_000_000_000,
+            })
+        );
+        assert_eq!(
+            summarize(&samples[2..3], false).longest_timeout_streak_window,
+            None
+        );
+        assert_eq!(summarize(&[], false).longest_timeout_streak_window, None);
     }
 
     #[test]
