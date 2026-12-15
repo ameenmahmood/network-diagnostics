@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## Local summary dispatch timing
+
+Branch `codex/show-summary-dispatch-timing` shares the replay dispatch calculation with the local CLI summary. Each configured target reports the count of valid timed echo API invocations and their nearest-rank p95 lateness. Targets without timing show an unavailable p95. The summary also shows the final elapsed time for a validated stored end record. The [development guide](docs/DEVELOPMENT.md#storage-export-and-privacy) documents the output.
+
+Local verification passed 110 ordinary Windows Rust tests, three native loopback checks, the isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. Tests cover timed and empty targets, invalid and absent timing, and final elapsed time with valid and unknown coverage. The next step is to review the evidence available for offline analysis around route and clock boundaries.
+
+The parent [UTC drift PR #30](https://github.com/ameenmahmood/network-diagnostics/pull/30) merged as `767ddef46256802316f078c0c99058757712a859`, and its main checks passed. The reviewed summary change `475471c6aaf23756252c6c37c42883e9742c53c7` was pushed with a matching remote head and a clean tree. [PR #31](https://github.com/ameenmahmood/network-diagnostics/pull/31) tracks its hosted checks and merge state.
+
 ## UTC drift against the current monotonic anchor
 
 Branch `codex/segment-sustained-utc-drift` follows the replay timing work. `ClockTracker` now checks UTC deviation against both the last sample and the emitted anchor. A deviation greater than 100 ms starts a fresh segment. Periodic anchors renew the mapping without changing the segment. Monotonic sample times and collection-gap precedence are preserved. [Clock contract](docs/TELEMETRY_SPEC.md#clock-mapping).

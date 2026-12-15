@@ -134,12 +134,15 @@ fn summary_distinguishes_short_windows_missing_slots_and_unknown_coverage() {
     let fixture = Fixture::new();
     let seed = fixture.store();
     let mut header = seed.header("synthetic-source").unwrap();
+    header.config.targets.push("192.0.2.45".parse().unwrap());
     let active = fixture.root.join("summary-runtime");
     let mut store = Store::open(&active.join("NetworkDiagnostic/data").join(DB)).unwrap();
-    let sample = seed
+    let mut sample = seed
         .observations("synthetic-source", "t0")
         .unwrap()
         .remove(0);
+    sample.dispatched_ns = Some(1_250_000);
+    sample.completed_ns = 1_250_100;
     let short = json!({
         "stop_reason": "user_stop", "stop_horizon_ns": 2_250_000_000u64,
         "actual_end_ns": 2_300_000_000u64, "expected_slots_per_target": 3,
@@ -231,6 +234,19 @@ fn summary_distinguishes_short_windows_missing_slots_and_unknown_coverage() {
             "unexpected coverage for {id}: {report}"
         );
         assert!(!report.contains("synthetic-private-canary"));
+        match id {
+            "short" => assert!(report.contains("Final elapsed time: 2.3s.")),
+            "gaps" => assert!(report.contains("Final elapsed time: 5.1s.")),
+            _ => assert!(!report.contains("Final elapsed time")),
+        }
+        assert!(
+            report.contains(
+                "t0 scheduler dispatch lateness p95=1.25 ms (timed echo API invocations=1)"
+            )
+        );
+        assert!(report.contains(
+            "t1 scheduler dispatch lateness p95=unavailable (timed echo API invocations=0)"
+        ));
         assert!(report.contains("replies=1"));
         assert!(report.contains("ICMP timeouts alone do not establish application packet loss"));
     }
