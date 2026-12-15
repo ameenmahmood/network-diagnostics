@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — cumulative UTC anchor deviation
+
+- Refresh the clock segment when UTC diverges by more than 100 ms from the current monotonic anchor, even when each individual adjustment is small.
+
 ## Unreleased — per-target replay dispatch timing
 
 - Replay reports the count of timed echo invocations and p95 scheduler lateness per target, including timing for rejected API submissions.

@@ -1,5 +1,13 @@
 # Project status and handoff
 
+## UTC drift against the current monotonic anchor
+
+Branch `codex/segment-sustained-utc-drift` follows the replay timing work. `ClockTracker` now checks UTC deviation against both the last sample and the emitted anchor. A deviation greater than 100 ms starts a fresh segment. Periodic anchors renew the mapping without changing the segment. Monotonic sample times and collection-gap precedence are preserved. [Clock contract](docs/TELEMETRY_SPEC.md#clock-mapping).
+
+Four focused clock vectors passed, covering gradual deviations in both directions, the strict boundary, a sudden reversal, periodic renewal, and the existing gap behavior. Local verification passed 109 ordinary Windows Rust tests, three native loopback integrations, the isolated Ctrl+C smoke, strict Clippy, formatting and the debug build. Actual suspend/resume remains unverified. Next, surface the shared scheduler timing calculation in local CLI summaries alongside echo RTT.
+
+The reviewed five-file change `2e9d6f1fbc847895403e7026ae1ecaf225779e10` was pushed to the verified origin with a matching head and clean tree. The branch PR tracks checks and merge state. The parent [dispatch replay PR #29](https://github.com/ameenmahmood/network-diagnostics/pull/29) merged as `f02c49336e311b13042f65467becb37637365178`.
+
 ## Per-target dispatch timing in replay
 
 Branch `codex/replay-dispatch-timing` follows the termination evidence merged in [PR #28](https://github.com/ameenmahmood/network-diagnostics/pull/28) as `bf7ee4bf185ad9f4200d0d56b218d8acd0528bad`. Replay adds a per-target count of timed echo API invocations and a nearest-rank p95 delay from the scheduled due time. The count can include rejected API calls and the p95 is null with no timed samples. [Replay coverage fields](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).
