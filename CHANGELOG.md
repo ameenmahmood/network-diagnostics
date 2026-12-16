@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — event text in default exports
+
+- Project clock, capability, route notification and anomaly events into fixed shareable fields and remove unexpected text.
+
 ## Unreleased — redacted route availability
 
 - Preserve unknown route availability in redacted exports and omit unsafe route references.

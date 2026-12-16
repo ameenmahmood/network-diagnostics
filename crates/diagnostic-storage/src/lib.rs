@@ -13,6 +13,7 @@ use thiserror::Error;
 mod maintenance;
 pub use maintenance::{MaintenanceReport, StorageStatus};
 mod backups;
+mod export_events;
 mod space;
 mod validation;
 pub use backups::{
@@ -519,33 +520,13 @@ impl Store {
                 row.get::<_, String>(2)?,
             ))
         })? {
-            let (ns, mut kind, json) = row?;
-            let value: serde_json::Value = serde_json::from_str(&json)?;
-            let value = if !include_sensitive && kind == "route" {
-                match redacted_route(value, target_count) {
-                    Some(route) => route,
-                    None => {
-                        kind = "redacted_event".into();
-                        serde_json::json!({"details_redacted":true})
-                    }
-                }
-            } else if !include_sensitive && kind == "capability" {
-                serde_json::json!({"route_notifications":value["route_notifications"],"fallback":value["fallback"]})
-            } else if !include_sensitive
-                && !matches!(
-                    kind.as_str(),
-                    "clock_anchor"
-                        | "route_change_notification"
-                        | "anomaly"
-                        | "skipped_range"
-                        | "session_end"
-                        | "storage_policy"
-                )
-            {
-                kind = "redacted_event".into();
-                serde_json::json!({"details_redacted":true})
+            let (ns, kind, json) = row?;
+            let value = serde_json::from_str(&json)
+                .map_err(|_| StorageError::Invalid("invalid stored event payload".into()))?;
+            let (kind, value) = if include_sensitive {
+                (kind, value)
             } else {
-                value
+                export_events::redact(kind, value, target_count)
             };
             if !first {
                 write!(out, ",")?;
@@ -669,33 +650,6 @@ impl Store {
             .optional()?
             .is_some())
     }
-}
-
-fn redacted_route(mut value: serde_json::Value, target_count: usize) -> Option<serde_json::Value> {
-    let data = value.as_object_mut()?;
-    let target_id = data.remove("target_id")?;
-    let [b't', digit] = target_id.as_str()?.as_bytes() else {
-        return None;
-    };
-    if !digit.is_ascii_digit() || usize::from(*digit - b'0') >= target_count {
-        return None;
-    }
-    let epoch = data.remove("epoch")?.as_u64()?;
-    if epoch > i64::MAX as u64 {
-        return None;
-    }
-    let available = match data.remove("route") {
-        Some(serde_json::Value::Null) => Some(false),
-        Some(details) => serde_json::from_value::<RouteInfo>(details)
-            .ok()
-            .map(|_| true),
-        None => None,
-    };
-    let mut projected = serde_json::json!({"target_id":target_id,"epoch":epoch});
-    if let Some(available) = available {
-        projected["route_available"] = serde_json::Value::Bool(available);
-    }
-    Some(projected)
 }
 
 #[cfg(test)]
