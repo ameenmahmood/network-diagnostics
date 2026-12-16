@@ -72,6 +72,18 @@ Two release runs per build and input used baseline, candidate, candidate, baseli
 
 Borrowing removes individual raw payload copies and retains the input buffer through validation. Sampled private memory fell for the first two inputs. Peak commit was close across builds, and the padded input varied across samples. A general peak memory or CPU improvement remains unverified. [Serde JSON borrowed raw values](https://docs.rs/serde_json/latest/serde_json/value/struct.RawValue.html).
 
+## Reuse of unimpaired group statistics
+
+On the Windows development host, matched release processes replayed three 131,072-observation fixtures in baseline, candidate, candidate, baseline order. The inputs used repeated RTT values, the same RTT values with every fifth row flagged, and varied RTTs with no flags. Each build produced identical reports for a given input. Local summary output from the same synthetic database was also byte-identical. The input files, database bytes and absent replay runtime directory were preserved.
+
+| Input | CPU ms, baseline / candidate |
+| --- | --- |
+| Repeated RTT values, zero flags | 172–188 / 156 |
+| Repeated RTT values, mixed flags | 281–313 / 313 |
+| Varied RTT values, zero flags | 375–406 / 344–359 |
+
+The candidate reuses the completed raw summary when no observations are flagged. It sorts the RTT values in place with the same total value order. The two unflagged inputs used less measured process CPU in these runs. The mixed-flag measurements overlapped, and wall time varied across runs. [Rust in-place slice sort](https://doc.rust-lang.org/std/primitive.slice.html#method.sort_unstable_by).
+
 ## Buffered replay output comparison
 
 On 2026-12-14 the dense fixture was replayed by two isolated release CLI binaries, with four fresh processes per binary in baseline, buffered, buffered, baseline, buffered, baseline, baseline, buffered order. Both builds included per-group observation windows. All eight runs produced the same 5,040,470 report bytes, passed the 4,096-group and 65,536-event checks, preserved the input hash and left the runtime directory absent. A separate run with a closed output pipe reported an I/O error and exited with status 1.

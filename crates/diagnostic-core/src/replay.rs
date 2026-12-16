@@ -1,7 +1,7 @@
 //! Pure deterministic summaries of validated recordings; never launches probes.
 use crate::{
     anomaly::{LatencySpikes, SPIKE_DETECTION_VERSION, summarize_latency_spikes},
-    statistics::{LateDispatchCounts, Summary, p95_ns_to_ms, summarize},
+    statistics::{LateDispatchCounts, Summary, p95_ns_to_ms, summarize_quality_views},
 };
 use diagnostic_model::{
     Outcome, ProbeObservation, Provenance, SendState,
@@ -278,23 +278,26 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
                 && a.segment_id == b.segment_id
                 && a.route_epoch == b.route_epoch
         })
-        .map(|items| Group {
-            target_id: items[0].target_id.clone(),
-            segment_id: items[0].segment_id,
-            route_epoch: items[0].route_epoch,
-            observation_window: ObservationWindow {
-                // Recording validation orders each target by scheduled sequence.
-                first_scheduled_due_ns: items[0].scheduled_due_ns,
-                last_scheduled_due_ns: items[items.len() - 1].scheduled_due_ns,
-                latest_completion_ns: items
-                    .iter()
-                    .map(|item| item.completed_ns)
-                    .max()
-                    .expect("replay groups are nonempty"),
-            },
-            raw: summarize(items, false),
-            quality_filtered: summarize(items, true),
-            latency_spikes: summarize_latency_spikes(items),
+        .map(|items| {
+            let (raw, quality_filtered) = summarize_quality_views(items);
+            Group {
+                target_id: items[0].target_id.clone(),
+                segment_id: items[0].segment_id,
+                route_epoch: items[0].route_epoch,
+                observation_window: ObservationWindow {
+                    // Recording validation orders each target by scheduled sequence.
+                    first_scheduled_due_ns: items[0].scheduled_due_ns,
+                    last_scheduled_due_ns: items[items.len() - 1].scheduled_due_ns,
+                    latest_completion_ns: items
+                        .iter()
+                        .map(|item| item.completed_ns)
+                        .max()
+                        .expect("replay groups are nonempty"),
+                },
+                raw,
+                quality_filtered,
+                latency_spikes: summarize_latency_spikes(items),
+            }
         })
         .collect();
     let config = recording.config();

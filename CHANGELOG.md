@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — reuse unimpaired RTT statistics
+
+- Reuse the raw summary for groups with no impairment flags and sort RTT samples in place.
+
 ## Unreleased — enforce probe rate at echo admission
 
 - Charge launch credit at the Windows echo submission barrier and record an explicit skipped observation when credit is exhausted.

@@ -45,6 +45,8 @@ When session-end metadata exists, independently reconcile every target's observe
 
 Output uses `provenance: replay`; original provenance/state are explicitly reported source claims. Recompute raw and quality-filtered API RTT/timeout/jitter statistics per target/clock segment/route epoch using the same pure statistics implementation as live summaries. Missing RTT stays null, and jitter pairs never bridge missing sequences or changed paths. Root cause remains inconclusive without synchronized system/game evidence.
 
+A group with zero scheduling impairment flags uses the same statistics for both views. The [matched release experiment](RESOURCE_MEASUREMENTS.md#reuse-of-unimpaired-group-statistics) compared report bytes and process CPU with zero and mixed flags.
+
 The report omits original session IDs, endpoints, route/device details, platform/version strings and free text even for a sensitive input. Default exports now also omit capability-error reasons and replace unknown event kinds/payloads with a generic redacted marker. Older redacted exports containing capability reasons may be rejected; re-export from the local database with the current CLI. Unknown events in sensitive exports remain unsupported until a typed versioned contract is added. Export files themselves can still contain metadata; review before sharing.
 
 Default exports keep clock anchor times and uncertainty with fixed reason labels. Unrecognized reason or capability fallback text becomes `redacted`. Route notifications keep the supported refresh label. Provisional anomalies keep the target and sequence, a recognized kind and, for a spike event, its parsed numeric threshold and provisional flag. Unrecognized notifications and anomalies use the generic redacted event marker.
