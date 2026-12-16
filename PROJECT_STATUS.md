@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Verified export and Phase 1 acceptance evidence
+
+Branch `codex/document-verified-export-and-phase1-evidence` documents `export --verify-replay` alongside current scheduler, outcome and export checks. A five-second release run recorded ten replies across IPv4 and IPv6 loopback with complete coverage. Verified redacted export, strict replay and read-only storage check passed. [Phase 1 acceptance evidence](docs/PHASE_1_VALIDATION.md#acceptance-matrix).
+
+The release run used an isolated directory and the product code reviewed in [session header PR #69](https://github.com/ameenmahmood/network-diagnostics/pull/69). External-path comparison, hardware failure recovery and long-run performance remain open.
+
 ## Validate stored session headers
 
 Branch `codex/bound-session-header-reads` reads session state and a bounded header in one query. It refuses mismatched IDs and malformed or oversized headers before the metadata is used. Tests exercise the exact 4 KiB boundary, excess bytes, a private canary and a mismatched ID. See [export and replay limits](docs/RECORDING_REPLAY.md#accepted-format-and-limits).
