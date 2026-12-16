@@ -217,7 +217,7 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
             if !gate.is_closed() && backend.live() {
                 eprintln!("Stopping collection; waiting for active requests to finish.");
             }
-            gate.close(); // no early returns while owned blocking workers remain
+            gate.close_admission();
         }
     }
     let now = elapsed(origin);
