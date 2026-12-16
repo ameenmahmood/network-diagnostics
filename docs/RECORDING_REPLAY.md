@@ -47,6 +47,8 @@ Default exports keep clock anchor times and uncertainty with fixed reason labels
 
 Default exports keep only typed scheduler gap, end-window and retention policy fields. Extra fields are removed. Unreadable policy values become a generic marker. An invalid stored gap or terminal window stops publication, because silently removing it could misrepresent the session's coverage. Replay still reconciles the complete set of gaps and observations.
 
+The default export uses a file-local `redacted-session` label in place of the stored session ID. Known platform labels and three-part numeric collector versions remain available as provenance. Other platform and version values appear as `unknown`. The sensitive export keeps the stored header and the replay loader still reads existing v1 exports.
+
 ## Sampling and per-target coverage
 
 Report version `icmp-summary-v2` adds `sampling` and `target_coverage`. The sampling object gives the configured duration in seconds, interval in milliseconds and timeout in milliseconds. Use `coverage.horizon_ns` for the recorded scheduler window when final coverage is available. The planned duration includes any portion after an early stop.

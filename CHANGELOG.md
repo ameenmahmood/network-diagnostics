@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — session header privacy in default exports
+
+- Replace the stored session ID with a file-local label and mask unrecognized platform and collector-version text.
+
 ## Unreleased — typed coverage in default exports
 
 - Export only the structured coverage and storage policy fields. Refuse publication when a stored gap or end window cannot be safely represented.

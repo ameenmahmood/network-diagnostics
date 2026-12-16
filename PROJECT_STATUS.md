@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Session header privacy in default exports
+
+Branch `codex/redact-export-header-identities` replaces the stored identifier with a file-local label. The default header keeps known platform labels and three-part numeric collector versions. Other values are unknown. The numeric timing, source provenance and sensitive-header contract are preserved. See [recording redaction rules](docs/RECORDING_REPLAY.md#integrity-and-interpretation).
+
+Local Windows verification passed 128 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. The round-trip test verifies that seeded original header values stay absent from the default export and present in the sensitive export. The change builds on [coverage export PR #59](https://github.com/ameenmahmood/network-diagnostics/pull/59) at `031e34aed9755863e9811131dc76f41cb98233d4`. Next, let users verify a JSON export with the same bounded loader as offline replay before publication.
+
 ## Typed coverage fields in default exports
 
 Branch `codex/validate-shareable-coverage-fields` projects skipped ranges, terminal coverage and storage policy into their existing typed fields. Unknown extras are removed. Invalid coverage records stop publication and leave any earlier export intact. The synthetic export test preserves a known missing slot, verifies it with strict replay and checks cleanup after an unsafe record. See [recording redaction rules](docs/RECORDING_REPLAY.md#integrity-and-interpretation).
