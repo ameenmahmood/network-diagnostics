@@ -104,11 +104,28 @@ fn native_loopback_cli_shutdown_export_and_crash_recovery() {
         .lines()
         .find_map(|line| line.strip_prefix("Session saved: "))
         .unwrap();
-    let output = root.join("redacted.json");
-    let export = run(
-        &root,
-        &["export", session, "--output", output.to_str().unwrap()],
+    let database = root.join("NetworkDiagnostic/data/sessions.sqlite");
+    let stored = std::fs::read(&database).unwrap();
+    let check = run(&root, &["storage", "check-session", session]);
+    assert!(
+        check.status.success(),
+        "{}",
+        String::from_utf8_lossy(&check.stderr)
     );
+    let inspected: serde_json::Value = serde_json::from_slice(&check.stdout).unwrap();
+    assert_eq!(inspected["state"], "completed");
+    assert_eq!(inspected["target_count"], 1);
+    assert_eq!(inspected["end_coverage"]["stop_reason"], "duration");
+
+    let output = root.join("redacted.json");
+    let export_args = [
+        "export",
+        session,
+        "--output",
+        output.to_str().unwrap(),
+        "--verify-replay",
+    ];
+    let export = run(&root, &export_args);
     assert!(
         export.status.success(),
         "{}",
@@ -131,6 +148,25 @@ fn native_loopback_cli_shutdown_export_and_crash_recovery() {
         replayed["observation_count"],
         parsed["observations"].as_array().unwrap().len()
     );
+    assert_eq!(
+        replayed["observation_count"],
+        inspected["observation_count"]
+    );
+    assert_eq!(replayed["recorded_event_count"], inspected["event_count"]);
+    let recorded = &inspected["end_coverage"];
+    let coverage = &replayed["coverage"];
+    assert_eq!(coverage["status"], "recorded_window");
+    assert_eq!(coverage["full_configured_duration"], true);
+    assert_eq!(coverage["horizon_ns"], recorded["stop_horizon_ns"]);
+    assert_eq!(
+        coverage["expected_slots_per_target"],
+        recorded["expected_slots_per_target"]
+    );
+    assert_eq!(coverage["missing_due_slots"], recorded["missing_due_slots"]);
+    assert_eq!(
+        coverage["complete_within_window"],
+        recorded["coverage_complete"]
+    );
     assert!(
         parsed["observations"]
             .as_array()
@@ -138,15 +174,12 @@ fn native_loopback_cli_shutdown_export_and_crash_recovery() {
             .iter()
             .any(|v| v["outcome"] == "reply")
     );
-    assert!(
-        !run(
-            &root,
-            &["export", session, "--output", output.to_str().unwrap()]
-        )
-        .status
-        .success()
-    );
+    assert!(!run(&root, &export_args).status.success());
     assert_eq!(std::fs::read_to_string(&output).unwrap(), saved);
+    assert!(
+        std::fs::read(&database).unwrap() == stored,
+        "read-only commands changed the source database bytes"
+    );
 
     // Terminate only the child created here, using its owned process handle.
     // It has a separate runtime/lock and cannot affect the user's live session.

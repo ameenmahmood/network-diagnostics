@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — native snapshot consistency
+
+- Extend the Windows loopback test to reconcile stored session counts and coverage with a verified redacted export and replay.
+
 ## Unreleased — drain ready replies during shutdown
 
 - Close echo admission at stop and save ready observations while admitted workers finish independently.
