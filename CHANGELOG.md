@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — redacted route availability
+
+- Preserve unknown route availability in redacted exports and omit unsafe route references.
+
 ## Unreleased — finalization under storage pressure
 
 - Verify that a synthetic low-space refusal preserves committed rows and permits an interrupted marker, and that a SQLite page-cap failure cannot publish a partial final transaction.

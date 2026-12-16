@@ -697,6 +697,68 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
 }
 
 #[test]
+fn redacted_route_export_preserves_unknown_availability_and_rejects_unsafe_references() {
+    let fixture = Fixture::new();
+    let mut store = fixture.store();
+    let mut header = store.header("synthetic-source").unwrap();
+    header.session_id = "synthetic-legacy-routes".into();
+    let session = &header.session_id;
+    store.create_session(&header, 2).unwrap();
+    let mut observations = store.observations("synthetic-source", "t0").unwrap();
+    for (epoch, observation) in observations.iter_mut().enumerate() {
+        observation.route_epoch = epoch as u64;
+    }
+    store.write_batch(session, &observations).unwrap();
+    for (epoch, data) in [
+        (0, json!({"target_id":"t0","epoch":0})),
+        (1, json!({"target_id":"t0","epoch":1,"route":null})),
+        (
+            2,
+            json!({"target_id":"t0","epoch":2,"route":"private-route-payload"}),
+        ),
+        (3, json!({"target_id":"private-route-reference","epoch":3})),
+        (4, json!({"target_id":"t3","epoch":4})),
+    ] {
+        store
+            .event(session, epoch * 1_000_000_000, "route", &data)
+            .unwrap();
+    }
+    store.finish(session, "interrupted").unwrap();
+    let input = fixture.root.join("redacted-legacy-routes.json");
+    store
+        .export_file(session, &input, diagnostic_storage::FileFormat::Json, false)
+        .unwrap();
+    let export = fs::read_to_string(&input).unwrap();
+    assert!(!export.contains("private-route-"));
+    let exported: Value = serde_json::from_str(&export).unwrap();
+    let events = exported["events"].as_array().unwrap();
+    assert_eq!(events.len(), 5);
+    assert_eq!(events[0]["data"], json!({"target_id":"t0","epoch":0}));
+    assert_eq!(
+        events[1]["data"],
+        json!({"target_id":"t0","epoch":1,"route_available":false})
+    );
+    assert_eq!(events[2]["data"], json!({"target_id":"t0","epoch":2}));
+    assert!(
+        events[3..]
+            .iter()
+            .all(|event| event["kind"] == "redacted_event")
+    );
+
+    let report: Value = serde_json::from_slice(&cli_ok(fixture.run(&input))).unwrap();
+    let epochs = report["route_evidence"]["observed_epochs"]
+        .as_array()
+        .unwrap();
+    assert_eq!(epochs[0]["availability"], "unknown");
+    assert_eq!(epochs[0]["first_report_ns"], 0);
+    assert_eq!(epochs[1]["availability"], "unavailable");
+    assert_eq!(epochs[2]["availability"], "unknown");
+    assert_eq!(epochs[2]["first_report_ns"], 2_000_000_000u64);
+    assert!(epochs[3]["first_report_ns"].is_null());
+    assert!(epochs[4]["first_report_ns"].is_null());
+}
+
+#[test]
 fn replay_reports_route_availability_without_route_identities() {
     let fixture = Fixture::new();
     let store = fixture.store();
