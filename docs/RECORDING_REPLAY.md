@@ -67,6 +67,10 @@ Replay validates the whole recording before emitting JSON. Analysis retains the 
 
 `clock_evidence.observed_segments` lists each segment represented by probe observations in ascending ID order. A row reports `anchor_count`, first and last anchor times in elapsed nanoseconds, and `max_anchor_uncertainty_ns` as recorded by the source. With no recorded anchors for a segment, the count is zero and the times and uncertainty are null. `anchors_without_observations` counts other anchors without giving them segment rows. The report groups anchors by their segment ID and preserves elapsed time. It omits UTC timestamps and anchor reason text. Matching an ID does not establish a wall-clock mapping or the reason for a segment boundary.
 
+## Recorded route coverage
+
+`route_evidence.observed_epochs` lists each observed target and route epoch in ID order. `first_report_ns` is the elapsed time of its first route report, or null when there is none. When the source reports availability, `availability` contains `available` or `unavailable`. It shows `conflicting` when both claims appear and `unknown` when neither appears. Explicit null route details in a sensitive recording indicate unavailable. A missing details field leaves availability unknown. Route reports for epochs without observations are counted in `reports_without_observations`. Addresses, next hops and interface identifiers stay out of the replay report. A recorded route selection leaves the path of any particular packet unresolved.
+
 ## Paired ICMP timeout evidence
 
 `timeout_comparisons` contains one row per unordered pair of configured targets, up to six rows. Each pair uses session-local IDs. `joint_eligible_slots` counts common scheduled slots where both targets recorded a reply or timeout without a scheduling impairment flag, in the same clock segment. The `outcomes` object counts both replies, either target timing out alone, and both targets timing out. Those four counts sum to the joint total. A pair without joint eligible evidence reports zero joint slots and null outcomes. Single-target recordings produce an empty array.

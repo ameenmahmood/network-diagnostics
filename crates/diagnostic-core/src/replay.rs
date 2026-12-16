@@ -5,7 +5,7 @@ use crate::{
 };
 use diagnostic_model::{
     Outcome, ProbeObservation, Provenance, SendState,
-    recording::{ClockEvidence, RecordedState, Recording},
+    recording::{ClockEvidence, RecordedState, Recording, RouteEvidence},
 };
 use serde::Serialize;
 use std::cmp::Ordering;
@@ -40,6 +40,7 @@ pub struct Report<'a> {
     pub observation_count: usize,
     pub recorded_event_count: usize,
     pub clock_evidence: &'a ClockEvidence,
+    pub route_evidence: &'a RouteEvidence,
     pub sampling: Sampling,
     pub coverage: Coverage,
     pub target_coverage: Vec<TargetCoverage>,
@@ -326,6 +327,7 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
         observation_count: recording.observations().len(),
         recorded_event_count: recording.event_count(),
         clock_evidence: recording.clock_evidence(),
+        route_evidence: recording.route_evidence(),
         sampling: Sampling {
             planned_duration_seconds: config.duration_seconds,
             interval_ms: config.interval_ms,

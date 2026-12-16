@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Recorded route coverage
+
+Branch `codex/show-redacted-route-evidence` adds a bounded row per observed target and route epoch. Replay reports the earliest elapsed route report time and the available, unavailable, conflicting or unknown source claim. It excludes route identities. Sensitive legacy events with missing route details stay unknown. [Replay contract](docs/RECORDING_REPLAY.md#recorded-route-coverage).
+
+The same test exercises redacted and sensitive recordings, absence, contradictory claims and route identity canaries. Local checks passed 121 ordinary Windows Rust tests, three native loopback checks, the isolated Ctrl+C smoke, debug and release builds, strict Clippy, formatting and documentation. The release resource harness passed all 38 child contracts after the report was streamlined to fit the existing dense output limit. The parent [clock coverage PR #49](https://github.com/ameenmahmood/network-diagnostics/pull/49) merged as `e9e6e82cc51f42b5f0ebbd21ea44302fce640a34`. The reviewed change `df45e9d0251018115dde6479707d9967d4975551` was pushed with a matching head and clean tree. Next, report the reasons behind explicit scheduler gaps.
+
 ## Recorded clock anchor coverage
 
 Branch `codex/show-clock-anchor-evidence` carries the observed segment IDs, relative anchor bounds and maximum reported uncertainty through recording validation into replay. Segments without anchors retain explicit unknown values. Anchors without probe observations are counted without adding report rows. [Replay contract](docs/RECORDING_REPLAY.md#recorded-clock-anchor-coverage).

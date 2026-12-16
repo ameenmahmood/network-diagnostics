@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — recorded route evidence
+
+- Report each observed target and route epoch's recorded availability and relative time of its first route report, while omitting route identities.
+
 ## Unreleased — recorded clock anchor coverage
 
 - Show anchor counts, relative time bounds and the maximum recorded uncertainty for each observed clock segment in replay.

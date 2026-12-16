@@ -75,6 +75,8 @@ A second eight-process comparison applied the same order to two buffered builds 
 
 ## Offline latency spike analysis
 
+On 2026-12-16, the full resource harness was repeated after adding paired timing, clock and route evidence. All 38 child contracts passed, including the exact 64 MiB input boundary and the dense 4,096-group report within the existing 8 MiB output guard. Input hashes stayed unchanged, and both boundary and dense replay left their runtime directories absent. The run retained 403,488,429 bytes of synthetic artifacts outside the repository.
+
 On 2026-12-15 the Windows resource harness ran two fresh processes per release binary and shape in baseline, spike analysis, spike analysis, baseline order. The dense fixture has 4,096 groups. The 131,072-observation fixture has four longer paths with enough replies to warm the baseline. Existing report fields compared equal after the two new fields were removed. Expected eligible-reply and crossing counts matched, hashes of the input files stayed unchanged, no runtime directory appeared, and the counter reported no errors.
 
 | Synthetic shape | Baseline wall ms | Spike analysis wall ms | Peak commit across both builds MiB |
