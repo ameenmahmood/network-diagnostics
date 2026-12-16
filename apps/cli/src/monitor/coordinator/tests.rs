@@ -1,5 +1,6 @@
 use super::*;
 use std::sync::{
+    Mutex,
     atomic::{AtomicUsize, Ordering},
     mpsc,
 };
@@ -197,6 +198,112 @@ async fn stop_drains_already_submitted_requests_without_relabeling_their_replies
             .any(|m| matches!(m, WriteMessage::End(end) if end.stop_reason == "user_stop"))
     );
     assert_replay(&config(10), &saved, "completed");
+}
+
+struct StaggeredDrain {
+    slow_target: std::net::IpAddr,
+    entered: mpsc::SyncSender<()>,
+    fast_returning: mpsc::SyncSender<()>,
+    release_slow: Mutex<mpsc::Receiver<()>>,
+}
+
+impl ProbeBackend for StaggeredDrain {
+    fn route(&self, target: std::net::IpAddr) -> Result<RouteInfo, collector_windows::NativeError> {
+        Ok(route_for(target))
+    }
+
+    fn probe(
+        &self,
+        target: std::net::IpAddr,
+        _: &RouteInfo,
+        _: u32,
+        gate: &LaunchGate,
+        deadline: Instant,
+    ) -> Result<collector_windows::ProbeReply, collector_windows::NativeError> {
+        let invoked = gate
+            .submit(|| {
+                let invoked = Instant::now();
+                assert!(invoked < deadline);
+                self.entered.try_send(()).unwrap();
+                if target == self.slow_target {
+                    self.release_slow
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(Duration::from_secs(5))
+                        .unwrap();
+                } else {
+                    let wait_until = Instant::now() + Duration::from_secs(3);
+                    while !gate.is_closed() {
+                        assert!(Instant::now() < wait_until);
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                    self.fast_returning.try_send(()).unwrap();
+                }
+                invoked
+            })
+            .unwrap();
+        Ok(collector_windows::ProbeReply {
+            outcome: Outcome::Reply,
+            rtt_ms: Some(2.0),
+            code: None,
+            send_state: SendState::ApiSubmitted,
+            api_invoked_at: Some(invoked),
+        })
+    }
+}
+
+#[tokio::test]
+async fn saves_ready_reply_while_another_admitted_call_is_still_draining() {
+    let config = config(10);
+    let (entered, ready) = mpsc::sync_channel(2);
+    let (fast_returning, returning) = mpsc::sync_channel(1);
+    let (release, release_slow) = mpsc::sync_channel(1);
+    let backend = Arc::new(StaggeredDrain {
+        slow_target: config.targets[0],
+        entered,
+        fast_returning,
+        release_slow: Mutex::new(release_slow),
+    });
+    let (sender, receiver) = sync_channel(4096);
+    let observer = std::thread::spawn(move || {
+        returning.recv_timeout(Duration::from_secs(3)).unwrap();
+        let wait_until = Instant::now() + Duration::from_secs(1);
+        let mut saved = Vec::new();
+        let mut preserved_before_release = false;
+        while let Ok(message) =
+            receiver.recv_timeout(wait_until.saturating_duration_since(Instant::now()))
+        {
+            preserved_before_release =
+                matches!(&message, WriteMessage::Observation(item) if item.target_id == "t1");
+            saved.push(message);
+            if preserved_before_release {
+                break;
+            }
+        }
+        release.send(()).unwrap();
+        saved.extend(receiver);
+        (preserved_before_release, saved)
+    });
+    let stop_signal = async move {
+        tokio::task::spawn_blocking(move || {
+            ready.recv_timeout(Duration::from_secs(3)).unwrap();
+            ready.recv_timeout(Duration::from_secs(3)).unwrap();
+        })
+        .await
+        .unwrap();
+        Ok(())
+    };
+    collect_until(&config, &sender, backend, stop_signal)
+        .await
+        .unwrap();
+    drop(sender);
+    let (preserved_before_release, saved) = observer.join().unwrap();
+    assert!(
+        preserved_before_release,
+        "ready reply was delayed until the other call finished"
+    );
+    assert_eq!(samples(&saved).len(), 2);
+    assert_replay(&config, &saved, "completed");
 }
 
 struct Prepared {

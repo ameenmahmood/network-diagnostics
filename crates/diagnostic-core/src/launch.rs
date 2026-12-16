@@ -80,10 +80,15 @@ impl LaunchGate {
         })
         .unwrap_or(EchoAdmission::Cancelled)
     }
+    /// Reject new submissions while the caller drains its owned workers.
+    pub fn close_admission(&self) {
+        self.closed.store(true, Ordering::Release);
+    }
+
     /// Reject new operations first, then wait for admitted calls to return.
     /// This cannot interrupt a native call already inside its submission section.
     pub fn close(&self) {
-        self.closed.store(true, Ordering::Release);
+        self.close_admission();
         drop(
             self.active
                 .write()

@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Save ready probe results during shutdown
+
+Branch `codex/drain-ready-probes-during-stop` closes echo admission and drains workers through the completion loop. A synthetic test reproduced a delayed ready reply under the previous blocking barrier. It now observes the reply reach the writer before releasing the second admitted worker, then checks both saved replies and complete terminal coverage through strict replay. See [stop and ownership](docs/ROUTE_SHUTDOWN.md#stop-and-ownership-contract).
+
+Local Windows verification passed 138 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. The parent [deadline wakeup PR #72](https://github.com/ameenmahmood/network-diagnostics/pull/72) was pushed at `e019028d2e377c273c52a4825bfd932f89413ca6`. Shutdown still depends on admitted native calls returning.
+
 ## Wake the monitor at scheduled deadlines
 
 Branch `codex/wake-monitor-at-scheduled-deadlines` replaces the fixed polling timer with a wait for the next probe, one-second health sample or stop deadline. The scheduler test checks each wake boundary and preserves the existing missed-slot logic. Coalesced route events record when the monitor observed the notification. See [clock sampling](docs/TELEMETRY_SPEC.md#clock-mapping).

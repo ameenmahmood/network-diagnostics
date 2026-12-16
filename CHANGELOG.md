@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — drain ready replies during shutdown
+
+- Close echo admission at stop and save ready observations while admitted workers finish independently.
+
 ## Unreleased — deadline-driven monitor wakeups
 
 - Wake for the next probe, clock sample or collection deadline while preserving missed-slot accounting.

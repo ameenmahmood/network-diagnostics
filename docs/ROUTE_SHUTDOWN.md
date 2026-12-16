@@ -18,6 +18,8 @@ Due slots arriving while a target's lookup is still pending are compressed into 
 
 ## Stop and ownership contract
 
+When stopping, the coordinator closes admission and drains owned workers through the usual completion loop. It can save a ready result while another native call is pending. The blocking gate barrier still applies when the coordinator is dropped before draining. A synthetic test controls both admitted calls and verifies that the ready reply reaches the writer before the other call is released.
+
 Normal stop, duration expiry, queue overflow/disconnection and fatal worker errors all close a shared submission gate and drain owned workers before returning. The gate rejects new admissions, permits admitted calls to run concurrently, and waits for their API invocation sections to return. It is not held while waiting for asynchronous IPv4 completion. Prepared/queued requests check the gate and deadline immediately before invocation; cancellation before invocation has null dispatch time and `not_attempted`. Requests already submitted retain their actual reply/timeout/error result even if completion follows stop.
 
 Queue errors no longer return early through `?` while blocking workers remain. A panicked worker can leave its exact outcome unknown; the session becomes interrupted and no apparently complete terminal coverage record is fabricated. Missing final coverage is displayed as unknown for both unfinished and legacy recordings. Replay JSON now uses `coverage.status: unknown` instead of the earlier `unknown_legacy` name.
