@@ -697,6 +697,92 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
 }
 
 #[test]
+fn default_export_projects_known_events_without_copying_untrusted_text() {
+    const CANARY: &str = "synthetic-private-event-text";
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    let session = "synthetic-source";
+    let cases = [
+        (
+            "clock_anchor",
+            json!({"segment_id":0,"monotonic_ns":1,"utc_unix_ns":42,
+            "uncertainty_ns":2,"reason":CANARY,"extra":{"note":CANARY}}),
+        ),
+        (
+            "capability",
+            json!({"route_notifications":"unavailable","fallback":CANARY,
+            "reason":CANARY}),
+        ),
+        ("route_change_notification", json!({"refresh":CANARY})),
+        (
+            "route_change_notification",
+            json!({"refresh":"before next per-destination probe",
+            "extra":CANARY}),
+        ),
+        (
+            "anomaly",
+            json!({"target_id":"t0","sequence":0,"kind":CANARY,
+            "confidence":"inconclusive"}),
+        ),
+        (
+            "anomaly",
+            json!({"target_id":"t0","sequence":0,
+            "kind":"LatencySpike { threshold_ms: 250.0, provisional: true }",
+            "confidence":"inconclusive","extra":CANARY}),
+        ),
+    ];
+    for (kind, value) in &cases {
+        store.event(session, 1, kind, value).unwrap();
+    }
+    let input = fixture.root.join("projected-events.json");
+    store
+        .export_file(session, &input, diagnostic_storage::FileFormat::Json, false)
+        .unwrap();
+    let export = fs::read_to_string(&input).unwrap();
+    assert!(!export.contains(CANARY));
+    let projected: Value = serde_json::from_str(&export).unwrap();
+    let events: Vec<_> = projected["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["monotonic_ns"] == 1)
+        .collect();
+    assert_eq!(events.len(), cases.len());
+    assert_eq!(
+        events[0]["data"],
+        json!({"segment_id":0,"monotonic_ns":1,
+        "utc_unix_ns":42,"uncertainty_ns":2,"reason":"redacted"})
+    );
+    assert_eq!(
+        events[1]["data"],
+        json!({"route_notifications":"unavailable",
+        "fallback":"redacted"})
+    );
+    assert_eq!(events[2]["kind"], "redacted_event");
+    assert_eq!(
+        events[3]["data"],
+        json!({"refresh":"before next per-destination probe"})
+    );
+    assert_eq!(events[4]["kind"], "redacted_event");
+    assert_eq!(events[5]["data"]["kind"], cases[5].1["kind"]);
+    assert!(events[5]["data"].get("extra").is_none());
+    let report = cli_ok(fixture.run(&input));
+    assert!(!String::from_utf8(report).unwrap().contains(CANARY));
+
+    let mut sensitive = Vec::new();
+    store.export_json(session, &mut sensitive, true).unwrap();
+    let sensitive: Value = serde_json::from_slice(&sensitive).unwrap();
+    let original: Vec<_> = sensitive["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["monotonic_ns"] == 1)
+        .map(|event| (event["kind"].as_str().unwrap(), event["data"].clone()))
+        .collect();
+    assert_eq!(original, cases);
+}
+
+#[test]
 fn redacted_route_export_preserves_unknown_availability_and_rejects_unsafe_references() {
     let fixture = Fixture::new();
     let mut store = fixture.store();

@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Restrict free text in default event exports
+
+Branch `codex/project-redacted-event-fields` gives clock anchors, capability data, route notifications and provisional anomalies explicit shareable payloads. It keeps recognized labels, numeric fields and valid references. Unrecognized details get a fixed redaction label or generic marker. The sensitive export keeps the stored data. See [recording redaction rules](docs/RECORDING_REPLAY.md#integrity-and-interpretation).
+
+The synthetic legacy export fixture verifies both the default and sensitive paths using a canary in unexpected fields. Strict replay accepts the default export. Local Windows verification passed 127 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. [Route availability PR #57](https://github.com/ameenmahmood/network-diagnostics/pull/57) merged as `0388b41578a7e4093747048f9872e6e23d816866`. Next, validate the coverage and policy fields shared in default exports.
+
 ## Preserve unknown route availability in redacted exports
 
 Branch `codex/preserve-unknown-export-route` preserves the distinction between absent route details and an explicit unavailable route. Default export only emits a boolean claim when it can read the source details. Invalid references become generic markers, and strict replay reports unknown availability with the elapsed event time when a valid reference lacks details. See [recorded route coverage](docs/RECORDING_REPLAY.md#recorded-route-coverage).

@@ -43,6 +43,8 @@ Output uses `provenance: replay`; original provenance/state are explicitly repor
 
 The report omits original session IDs, endpoints, route/device details, platform/version strings and free text even for a sensitive input. Default exports now also omit capability-error reasons and replace unknown event kinds/payloads with a generic redacted marker. Older redacted exports containing capability reasons may be rejected; re-export from the local database with the current CLI. Unknown events in sensitive exports remain unsupported until a typed versioned contract is added. Export files themselves can still contain metadata; review before sharing.
 
+Default exports keep clock anchor times and uncertainty with fixed reason labels. Unrecognized reason or capability fallback text becomes `redacted`. Route notifications keep the supported refresh label. Provisional anomalies keep the target and sequence, a recognized kind and, for a spike event, its parsed numeric threshold and provisional flag. Unrecognized notifications and anomalies use the generic redacted event marker.
+
 ## Sampling and per-target coverage
 
 Report version `icmp-summary-v2` adds `sampling` and `target_coverage`. The sampling object gives the configured duration in seconds, interval in milliseconds and timeout in milliseconds. Use `coverage.horizon_ns` for the recorded scheduler window when final coverage is available. The planned duration includes any portion after an early stop.
