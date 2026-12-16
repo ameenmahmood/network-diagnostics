@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Echo submission evidence per target
+
+Branch `codex/show-echo-submission-outcomes` reports the recorded send-state breakdown for each target in replay and local summaries. Recorded API submissions, failed submissions and unattempted calls account for all observation rows. Explicit gaps remain outside those counts. The replay and summary fixtures cover a failed submission, an unattempted route and a target with no rows. See [per-target coverage](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).
+
+Local Windows verification passed 132 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. The parent [probe budget PR #63](https://github.com/ameenmahmood/network-diagnostics/pull/63) was pushed at `488ae5c6915f04357d2b9b87c66e5ef138a2b0b0`. [Borrowed replay payloads PR #62](https://github.com/ameenmahmood/network-diagnostics/pull/62) merged as `0c6d09056cfb74c30bf3defcd9fbb8a574a7cf76`. Send-state counts describe recorded API outcomes. Wire transmission remains unobserved.
+
 ## Exact probe launch budget
 
 Branch `codex/make-probe-budget-exact` stores the four-starts-per-second budget in elapsed nanoseconds and keeps the latest refill point. The stale-clock regression reproduced an early admission one nanosecond before the next full token on the previous implementation. After the fix, boundary, frequent-poll and saturation tests pass. See [route and queue bounds](docs/ROUTE_SHUTDOWN.md#route-and-queue-bounds).

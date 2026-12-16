@@ -62,6 +62,8 @@ pub struct TargetCoverage {
     pub expected_due_slots: Option<u64>,
     pub recorded_observations: usize,
     pub api_submitted_observations: usize,
+    pub api_submission_failed_observations: usize,
+    pub api_not_attempted_observations: usize,
     pub explicit_gap_slots: u64,
     pub gap_evidence: Option<GapEvidence>,
     pub timed_echo_invocations: usize,
@@ -329,6 +331,7 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
         .iter()
         .map(|(target_id, target_observations, target_gaps)| {
             let timing = crate::statistics::dispatch_timing(target_observations);
+            let submissions = crate::statistics::submission_counts(target_observations);
             let gap_evidence = summarize_gaps(target_gaps, config.interval_ms * 1_000_000);
             let explicit_gap_slots = gap_evidence.as_ref().map_or(0, |evidence| {
                 evidence.collector_wake_gap_slots
@@ -339,10 +342,9 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
                 target_id: target_id.clone(),
                 expected_due_slots,
                 recorded_observations: target_observations.len(),
-                api_submitted_observations: target_observations
-                    .iter()
-                    .filter(|item| item.send_state == SendState::ApiSubmitted)
-                    .count(),
+                api_submitted_observations: submissions.submitted,
+                api_submission_failed_observations: submissions.submission_failed,
+                api_not_attempted_observations: submissions.not_attempted,
                 explicit_gap_slots,
                 gap_evidence,
                 timed_echo_invocations: timing.timed_echo_invocations,

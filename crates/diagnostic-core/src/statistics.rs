@@ -2,6 +2,26 @@ use diagnostic_model::{Outcome, ProbeObservation, SendState};
 
 use crate::scheduler::SCHEDULING_LAG_THRESHOLD_NS;
 
+#[derive(Debug, Default)]
+pub struct SubmissionCounts {
+    pub submitted: usize,
+    pub submission_failed: usize,
+    pub not_attempted: usize,
+}
+
+/// Count recorded send states even when an invocation timestamp is unavailable.
+pub fn submission_counts(observations: &[ProbeObservation]) -> SubmissionCounts {
+    let mut counts = SubmissionCounts::default();
+    for observation in observations {
+        match observation.send_state {
+            SendState::ApiSubmitted => counts.submitted += 1,
+            SendState::SubmissionFailed => counts.submission_failed += 1,
+            SendState::NotAttempted => counts.not_attempted += 1,
+        }
+    }
+    counts
+}
+
 #[derive(Debug, PartialEq)]
 pub struct DispatchTiming {
     pub timed_echo_invocations: usize,

@@ -250,6 +250,10 @@ fn summary_distinguishes_short_windows_missing_slots_and_unknown_coverage() {
         assert!(report.contains(
             "t1 scheduler dispatch lateness p95=unavailable (timed echo API invocations=0)"
         ));
+        assert!(report.contains(
+            "t0 recorded echo API outcomes submitted=1, submission_failed=0, not_attempted=0"
+        ));
+        assert!(!report.contains("t1 recorded echo API outcomes"));
         assert!(report.contains("replies=1"));
         assert!(report.contains("longest timeout streak (slots): raw=0, quality-filtered=0"));
         assert!(report.contains("ICMP timeouts alone do not establish application packet loss"));
@@ -620,19 +624,22 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
     ]);
     let expected_targets = json!([
         {"target_id": "t0", "expected_due_slots": 2, "recorded_observations": 2,
-         "api_submitted_observations": 2, "explicit_gap_slots": 0,
+         "api_submitted_observations": 2, "api_submission_failed_observations": 0,
+         "api_not_attempted_observations": 0, "explicit_gap_slots": 0,
          "gap_evidence": null,
          "timed_echo_invocations": 2, "dispatch_lateness_p95_ms": 0.0,
          "late_dispatches": {"invocations": 0, "without_recorded_impairment_flag": 0}},
         {"target_id": "t1", "expected_due_slots": 2, "recorded_observations": 0,
-         "api_submitted_observations": 0, "explicit_gap_slots": 2,
+         "api_submitted_observations": 0, "api_submission_failed_observations": 0,
+         "api_not_attempted_observations": 0, "explicit_gap_slots": 2,
          "gap_evidence": {"collector_wake_gap_slots": 2, "route_lookup_pending_slots": 0,
             "session_end_collection_gap_slots": 0,
             "longest_range": {"reason": "collector_wake_gap", "slots": 2,
                 "first_scheduled_due_ns": 0, "last_scheduled_due_ns": 1_000_000_000u64}},
          "timed_echo_invocations": 0, "dispatch_lateness_p95_ms": null, "late_dispatches": null},
         {"target_id": "t2", "expected_due_slots": 2, "recorded_observations": 1,
-         "api_submitted_observations": 0, "explicit_gap_slots": 1,
+         "api_submitted_observations": 0, "api_submission_failed_observations": 0,
+         "api_not_attempted_observations": 1, "explicit_gap_slots": 1,
          "gap_evidence": {"collector_wake_gap_slots": 0, "route_lookup_pending_slots": 1,
             "session_end_collection_gap_slots": 0,
             "longest_range": {"reason": "route_lookup_pending", "slots": 1,
@@ -1394,6 +1401,8 @@ fn replay_dispatch_lateness_uses_nearest_rank_and_includes_rejected_invocations(
     let report: Value = serde_json::from_slice(&output).unwrap();
     let target = &report["target_coverage"][0];
     assert_eq!(target["api_submitted_observations"], 19);
+    assert_eq!(target["api_submission_failed_observations"], 1);
+    assert_eq!(target["api_not_attempted_observations"], 0);
     assert_eq!(target["timed_echo_invocations"], 20);
     assert_eq!(target["dispatch_lateness_p95_ms"], 101.0);
     assert_eq!(
