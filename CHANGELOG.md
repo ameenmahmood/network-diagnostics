@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — atomic recording finalization
+
+- Save the final observation batch, session-end coverage and terminal state together so a failed commit leaves the prior recording intact.
+
 ## Unreleased — measured late echo invocations
 
 - Count echo API invocations at least 100 ms late and report how many lacked a recorded scheduling impairment flag.

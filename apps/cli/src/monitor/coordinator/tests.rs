@@ -191,7 +191,11 @@ async fn stop_drains_already_submitted_requests_without_relabeling_their_replies
     assert_eq!(backend.calls.load(Ordering::Acquire), 2);
     assert_eq!(backend.active.load(Ordering::Acquire), 0);
     assert!(samples(&saved).iter().all(|v| v.outcome == Outcome::Reply));
-    assert!(saved.iter().any(|m|matches!(m,WriteMessage::Event(_,kind,data) if kind=="session_end"&&data["stop_reason"]=="user_stop")));
+    assert!(
+        saved
+            .iter()
+            .any(|m| matches!(m, WriteMessage::End(end) if end.stop_reason == "user_stop"))
+    );
     assert_replay(&config(10), &saved, "completed");
 }
 
@@ -580,12 +584,14 @@ fn assert_replay(config: &MonitorConfig, messages: &[WriteMessage], state: &str)
         .collect();
     let mut events: Vec<_> = messages
         .iter()
-        .filter_map(|m| {
-            if let WriteMessage::Event(ns, kind, data) = m {
+        .filter_map(|m| match m {
+            WriteMessage::Event(ns, kind, data) => {
                 Some(serde_json::json!({"monotonic_ns":ns,"kind":kind,"data":data}))
-            } else {
-                None
             }
+            WriteMessage::End(end) => Some(
+                serde_json::json!({"monotonic_ns":end.actual_end_ns,"kind":"session_end","data":end}),
+            ),
+            _ => None,
         })
         .collect();
     events.sort_by_key(|e| e["monotonic_ns"].as_u64().unwrap());
@@ -660,10 +666,6 @@ async fn worker_panic_drains_other_workers_and_never_claims_complete_coverage() 
         && v.outcome == Outcome::Cancelled
         && v.send_state == SendState::NotAttempted
         && v.dispatched_ns.is_none()));
-    assert!(
-        !saved
-            .iter()
-            .any(|m| matches!(m,WriteMessage::Event(_,kind,_) if kind=="session_end"))
-    );
+    assert!(!saved.iter().any(|m| matches!(m, WriteMessage::End(_))));
     assert_replay(&config(5), &saved, "interrupted");
 }

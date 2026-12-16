@@ -4,6 +4,7 @@ use diagnostic_core::{launch::LaunchGate, route as route_policy};
 mod coordinator;
 use coordinator::collect;
 use diagnostic_core::{anomaly::Detector, clock::ClockTracker};
+use diagnostic_model::recording::EndCoverage;
 use diagnostic_model::*;
 use diagnostic_storage::Store;
 use std::{
@@ -51,6 +52,7 @@ impl ProbeBackend for WindowsBackend {
 enum WriteMessage {
     Observation(ProbeObservation),
     Event(u64, String, serde_json::Value),
+    End(EndCoverage),
     Stop(bool),
 }
 struct CollectionEnd {
@@ -132,6 +134,7 @@ pub async fn monitor(mut config: MonitorConfig, include_gateway: bool) -> AppRes
     let writer = std::thread::spawn(move || -> AppResult<()> {
         let result = (|| -> AppResult<()> {
             let mut batch = vec![];
+            let mut end = None;
             let mut last_flush = Instant::now();
             loop {
                 match receiver.recv_timeout(Duration::from_millis(100)) {
@@ -139,17 +142,13 @@ pub async fn monitor(mut config: MonitorConfig, include_gateway: bool) -> AppRes
                     Ok(WriteMessage::Event(ns, kind, value)) => {
                         store.event(&writer_session, ns, &kind, &value)?
                     }
+                    Ok(WriteMessage::End(coverage)) => end = Some(coverage),
                     Ok(WriteMessage::Stop(interrupted)) => {
-                        if !batch.is_empty() {
-                            store.write_batch(&writer_session, &batch)?;
-                        }
-                        store.finish(
+                        store.finish_collection(
                             &writer_session,
-                            if interrupted {
-                                "interrupted"
-                            } else {
-                                "completed"
-                            },
+                            &batch,
+                            end.as_ref(),
+                            interrupted,
                         )?;
                         return Ok(());
                     }
@@ -168,7 +167,7 @@ pub async fn monitor(mut config: MonitorConfig, include_gateway: bool) -> AppRes
             }
         })();
         if result.is_err() {
-            let _ = store.finish(&writer_session, "interrupted");
+            let _ = store.finish_collection(&writer_session, &[], None, true);
         }
         result
     });

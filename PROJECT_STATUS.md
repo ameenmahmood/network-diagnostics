@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Atomic recording finalization
+
+Branch `codex/commit-terminal-coverage-atomically` commits the final observation batch, available session-end coverage and terminal state together. A synthetic SQLite state-update failure rolls back the last batch and end record while preserving an earlier batch. A retry produces a strict-replayable export. The test also checks that interruption recovery cannot overwrite a committed completion. See [storage policy](docs/STORAGE.md#implemented-phase-1-policy).
+
+Local verification passed 123 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. The parent [measured dispatch lag PR #53](https://github.com/ameenmahmood/network-diagnostics/pull/53) merged as `3210666986a9525accbc6de0ae19460acd7b864a`. The storage regression uses synthetic SQLite data. Next, verify recovery on both sides of the final commit using the isolated child-process harness.
+
 ## Measured late echo invocations
 
 Branch `codex/show-observed-dispatch-lag` counts invocations at or above the collector's 100 ms lag threshold and identifies the subset without the recorded flag. The summary and replay share the calculation and keep the original observation flags. [Timing evidence](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).

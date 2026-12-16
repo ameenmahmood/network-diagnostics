@@ -225,7 +225,14 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
         output.emit(WriteMessage::Event(now,"skipped_range".into(),serde_json::json!({"target_id":format!("t{}",range.target),"first_sequence":range.first_sequence,"count":range.count,"reason":"session_end_collection_gap"})));
     }
     if coverage_known {
-        output.emit(WriteMessage::Event(now,"session_end".into(),serde_json::json!({"stop_reason":reason,"stop_horizon_ns":horizon,"actual_end_ns":now,"expected_slots_per_target":horizon.div_ceil(config.interval_ms*1_000_000),"missing_due_slots":missing,"coverage_complete":missing==0})));
+        output.emit(WriteMessage::End(EndCoverage {
+            stop_reason: reason.into(),
+            stop_horizon_ns: horizon,
+            actual_end_ns: now,
+            expected_slots_per_target: horizon.div_ceil(config.interval_ms * 1_000_000),
+            missing_due_slots: missing,
+            coverage_complete: missing == 0,
+        }));
     }
     if let Some(error) = fatal.or(output.error) {
         Err(error.into())
