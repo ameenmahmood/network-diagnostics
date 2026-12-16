@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — zero-reply echo classification
+
+- Record local echo API failures with zero replies as submission failures while retaining the invocation timestamp and native code.
+
 ## Unreleased — replay scheduler gap evidence
 
 - Report counts by recorded gap reason and the scheduled bounds of each target's longest explicit gap range.

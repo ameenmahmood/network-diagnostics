@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Zero-reply echo classification
+
+Branch `codex/classify-zero-reply-echo-errors` classifies explicit timeout and reachability results separately from zero-reply local call errors. A rejected echo still retains its invocation timestamp and native error code. [Native result contract](docs/ROUTE_SHUTDOWN.md#stop-and-ownership-contract).
+
+The focused Windows classifier test covers buffer, permission, unknown and zero status cases. A synthetic coordinator exercise confirms route denial and echo rejection preserve distinct evidence while the healthy target continues and replay accepts the recording. Local verification passed 122 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. Next, surface observed dispatch lag alongside the source scheduling-impairment flag.
+
 ## Replay scheduler gap evidence
 
 Branch `codex/show-recorded-gap-reasons` summarizes explicit skipped ranges for each target using typed reason values. It reports how many due slots each reason covers and where the longest individual range falls on the scheduled timeline. Missing terminal coverage still leaves the full expected count unknown. [Replay coverage](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).
