@@ -480,11 +480,22 @@ fn actual_exports_round_trip_and_replay_never_echoes_sensitive_metadata() {
         store
             .export_json("synthetic-source", &mut bytes, sensitive)
             .unwrap();
-        if !sensitive {
-            let text = String::from_utf8(bytes.clone()).unwrap();
-            for seeded in ["192.0.2.", "private-reason-test", "private-capability-test"] {
-                assert!(!text.contains(seeded));
-            }
+        let source: Value = serde_json::from_slice(&bytes).unwrap();
+        if sensitive {
+            assert_eq!(source["header"]["session_id"], "synthetic-source");
+            assert_eq!(source["header"]["platform"], "private-platform-test");
+            assert_eq!(
+                source["header"]["collector_version"],
+                "private-machine-test"
+            );
+        } else {
+            let text = std::str::from_utf8(&bytes).unwrap();
+            assert!(!text.contains("192.0.2."));
+            assert!(!text.contains("private-"));
+            assert!(!text.contains("synthetic-source"));
+            assert_eq!(source["header"]["session_id"], "redacted-session");
+            assert_eq!(source["header"]["platform"], "unknown");
+            assert_eq!(source["header"]["collector_version"], "unknown");
         }
         let recording = Recording::from_reader(bytes.as_slice()).unwrap();
         let report = diagnostic_core::replay::analyze(&recording);

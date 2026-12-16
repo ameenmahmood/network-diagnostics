@@ -482,7 +482,7 @@ impl Store {
         let metadata = if include_sensitive {
             serde_json::to_value(&header)?
         } else {
-            serde_json::json!({"schema_version":header.schema_version,"session_id":header.session_id,"provenance":header.provenance,"platform":header.platform,"collector_version":header.collector_version,"target_count":header.config.targets.len(),"interval_ms":header.config.interval_ms,"timeout_ms":header.config.timeout_ms,"duration_seconds":header.config.duration_seconds})
+            redacted_header(&header)
         };
         write!(
             out,
@@ -651,6 +651,33 @@ impl Store {
     }
 }
 
+fn redacted_header(header: &SessionHeader) -> serde_json::Value {
+    let platform = match header.platform.as_str() {
+        platform @ ("windows" | "linux" | "synthetic") => platform,
+        _ => "unknown",
+    };
+    let version = &header.collector_version;
+    let mut components = version.split('.');
+    let numeric_version = (0..3).all(|_| {
+        components.next().is_some_and(|component| {
+            !component.is_empty()
+                && component.len() <= 10
+                && component.bytes().all(|byte| byte.is_ascii_digit())
+        })
+    }) && components.next().is_none();
+    serde_json::json!({
+        "schema_version": header.schema_version,
+        "session_id": "redacted-session",
+        "provenance": header.provenance,
+        "platform": platform,
+        "collector_version": if numeric_version { version.as_str() } else { "unknown" },
+        "target_count": header.config.targets.len(),
+        "interval_ms": header.config.interval_ms,
+        "timeout_ms": header.config.timeout_ms,
+        "duration_seconds": header.config.duration_seconds,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -763,7 +790,9 @@ mod tests {
     #[test]
     fn exports_redact_addresses_and_do_not_execute_csv_formulas() {
         let mut store = Store::memory().unwrap();
-        let h = header();
+        let mut h = header();
+        h.platform = "windows".into();
+        h.collector_version = "0.1.5".into();
         store.create_session(&h, 1).unwrap();
         let mut sample = observation();
         sample.reason = Some("=SUM(1+1) private endpoint 192.0.2.99".into());
@@ -787,6 +816,9 @@ mod tests {
         assert!(!text.contains("192.0.2."));
         let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(parsed["redacted"], true);
+        assert_eq!(parsed["header"]["session_id"], "redacted-session");
+        assert_eq!(parsed["header"]["platform"], "windows");
+        assert_eq!(parsed["header"]["collector_version"], "0.1.5");
         let mut csv = vec![];
         store.export_csv(&h.session_id, &mut csv).unwrap();
         assert!(!String::from_utf8(csv).unwrap().contains("SUM"));
