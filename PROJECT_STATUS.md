@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Allowlist stored session states
+
+Branch `codex/validate-stored-session-states` restricts states read from SQLite. History shows `unknown` for an unexpected value. Session headers, storage inspection and both JSON export modes refuse it with a fixed error. The synthetic regression reproduced history echoing a malformed state and now checks the three recording states, retention cleanup, and error behavior before any export bytes are emitted.
+
+Local Windows verification passed 140 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. The preceding [skip reasons PR #75](https://github.com/ameenmahmood/network-diagnostics/pull/75) was pushed at `07f07586e17b0b3ab1d2a6ef2ae941896854cddd`. Read-only checks leave the stored state untouched.
+
 ## Show recorded reasons for skipped probes
 
 Branch `codex/report-recorded-skip-reasons` counts two fixed labels plus unknown reasons for recorded skipped observations with no echo API attempt. Local summaries and sensitive replay can show the recognized labels. Redacted recordings keep the v1 fields and report unknown reasons. The CLI regression covers both export modes, an older ambiguous label, untrusted free text and an unrelated reply carrying a recognized label.

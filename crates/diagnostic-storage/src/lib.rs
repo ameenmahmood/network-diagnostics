@@ -464,7 +464,11 @@ impl Store {
     }
     pub fn history(&self) -> Result<Vec<(String, String, u64)>> {
         let mut statement = self.connection.prepare(
-            "SELECT id,state,created_ns FROM sessions ORDER BY created_ns DESC LIMIT 100",
+            "SELECT id,
+                    CASE WHEN state IN ('running','completed','interrupted','purging')
+                         THEN state ELSE 'unknown' END,
+                    created_ns
+             FROM sessions ORDER BY created_ns DESC LIMIT 100",
         )?;
         Ok(statement
             .query_map([], |row| {
@@ -489,18 +493,27 @@ impl Store {
         Ok(result)
     }
     pub fn header(&self, session: &str) -> Result<SessionHeader> {
-        let (state, json): (String, Option<String>) = self.connection.query_row(
-            "SELECT state,
+        self.header_with_state(session).map(|(header, _)| header)
+    }
+    fn header_with_state(&self, session: &str) -> Result<(SessionHeader, RecordedState)> {
+        let (state, json): (Option<String>, Option<String>) = self.connection.query_row(
+            "SELECT CASE WHEN state IN ('running','completed','interrupted','purging') THEN state END,
                     CASE WHEN state <> 'purging' AND octet_length(header) <= ?2 THEN header END
              FROM sessions WHERE id=?1",
             params![session, MAX_SESSION_HEADER_BYTES as i64],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
-        if state == "purging" {
-            return Err(StorageError::Invalid(
-                "session has expired and retention cleanup is in progress".into(),
-            ));
-        }
+        let state = match state.as_deref() {
+            Some("running") => RecordedState::Running,
+            Some("completed") => RecordedState::Completed,
+            Some("interrupted") => RecordedState::Interrupted,
+            Some("purging") => {
+                return Err(StorageError::Invalid(
+                    "session has expired and retention cleanup is in progress".into(),
+                ));
+            }
+            _ => return Err(StorageError::Invalid("invalid stored session state".into())),
+        };
         let json =
             json.ok_or_else(|| StorageError::Invalid("session header exceeds size limit".into()))?;
         let header: SessionHeader = serde_json::from_str(&json)
@@ -510,7 +523,7 @@ impl Store {
                 "stored session header contradicts its index".into(),
             ));
         }
-        Ok(header)
+        Ok((header, state))
     }
     pub fn end_metadata(&self, session: &str) -> Result<Option<serde_json::Value>> {
         let value:Option<String>=self.connection.query_row("SELECT json FROM events WHERE session_id=?1 AND kind='session_end' ORDER BY id DESC LIMIT 1",[session],|row|row.get(0)).optional()?;
@@ -523,7 +536,9 @@ impl Store {
     ) -> Result<Option<diagnostic_model::recording::EndCoverage>> {
         let invalid = || StorageError::Invalid("invalid final coverage record".into());
         let mut statement = self.connection.prepare(
-            "SELECT sessions.state, events.monotonic_ns,
+            "SELECT CASE WHEN sessions.state IN ('completed','interrupted')
+                         THEN sessions.state = 'completed' END,
+                    events.monotonic_ns,
                     CASE WHEN octet_length(events.json) <= ?2 THEN events.json END
              FROM events JOIN sessions ON sessions.id = events.session_id
              WHERE events.session_id = ?1 AND events.kind = 'session_end' LIMIT 2",
@@ -532,16 +547,17 @@ impl Store {
         let Some(row) = rows.next()? else {
             return Ok(None);
         };
-        let state: String = row.get(0)?;
+        let completed: Option<bool> = row.get(0)?;
         let timestamp: i64 = row.get(1)?;
         let data: Option<String> = row.get(2)?;
-        if rows.next()?.is_some() || !matches!(state.as_str(), "completed" | "interrupted") {
+        let completed = completed.ok_or_else(invalid)?;
+        if rows.next()?.is_some() {
             return Err(invalid());
         }
         let end: EndCoverage =
             serde_json::from_str(data.as_deref().ok_or_else(invalid)?).map_err(|_| invalid())?;
         if u64::try_from(timestamp).ok() != Some(end.actual_end_ns)
-            || (state == "completed" && !end.coverage_complete)
+            || (completed && !end.coverage_complete)
         {
             return Err(invalid());
         }
@@ -569,12 +585,7 @@ impl Store {
         include_sensitive: bool,
     ) -> Result<()> {
         let snapshot = self.connection.unchecked_transaction()?;
-        let header = self.header(session)?;
-        let state: String = self.connection.query_row(
-            "SELECT state FROM sessions WHERE id=?1",
-            [session],
-            |row| row.get(0),
-        )?;
+        let (header, state) = self.header_with_state(session)?;
         let metadata = if include_sensitive {
             serde_json::to_value(&header)?
         } else {
@@ -1169,6 +1180,59 @@ mod tests {
                 assert_eq!(result.unwrap_err().to_string(), expected);
             }
         }
+    }
+
+    #[test]
+    fn stored_session_states_are_allowlisted_before_reading_or_export() {
+        let mut store = Store::memory().unwrap();
+        let h = header();
+        let session = &h.session_id;
+        store.create_session(&h, 1).unwrap();
+        store.write_batch(session, &[observation()]).unwrap();
+
+        for (state, expected) in [
+            ("running", RecordedState::Running),
+            ("completed", RecordedState::Completed),
+            ("interrupted", RecordedState::Interrupted),
+        ] {
+            store
+                .connection
+                .execute("UPDATE sessions SET state=?1", [state])
+                .unwrap();
+            assert_eq!(store.inspect_session(session).unwrap().state, expected);
+            assert_eq!(store.history().unwrap()[0].1, state);
+        }
+
+        let canary = "private-state-test".repeat(65_536);
+        store
+            .connection
+            .execute("UPDATE sessions SET state=?1", [&canary])
+            .unwrap();
+        assert!(
+            store.history().unwrap()[0].1 == "unknown",
+            "unexpected stored state appeared in history"
+        );
+        for sensitive in [false, true] {
+            let mut bytes = Vec::new();
+            let error = store
+                .export_json(session, &mut bytes, sensitive)
+                .unwrap_err();
+            assert!(bytes.is_empty());
+            assert_eq!(error.to_string(), "invalid stored session state");
+        }
+        assert_eq!(
+            store.inspect_session(session).unwrap_err().to_string(),
+            "invalid stored session state"
+        );
+        store
+            .connection
+            .execute("UPDATE sessions SET state='purging'", [])
+            .unwrap();
+        assert_eq!(store.history().unwrap()[0].1, "purging");
+        assert_eq!(
+            store.header(session).unwrap_err().to_string(),
+            "session has expired and retention cleanup is in progress"
+        );
     }
 
     #[test]
