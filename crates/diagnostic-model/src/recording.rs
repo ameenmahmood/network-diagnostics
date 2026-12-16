@@ -12,7 +12,7 @@ use std::{collections::BTreeMap, fmt, io::Read};
 use thiserror::Error;
 
 mod events;
-pub use events::{EndCoverage, Gap};
+pub use events::{EndCoverage, Gap, GapReason};
 #[cfg(test)]
 mod tests;
 

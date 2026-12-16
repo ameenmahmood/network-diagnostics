@@ -76,7 +76,15 @@ pub struct Gap {
     pub target_id: String,
     pub first_sequence: u64,
     pub count: u64,
-    reason: String,
+    pub reason: GapReason,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GapReason {
+    CollectorWakeGap,
+    SessionEndCollectionGap,
+    RouteLookupPending,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -213,12 +221,6 @@ impl Event {
                 let gap: Gap = parse(&self.data)?;
                 require(
                     target(&gap.target_id, targets)
-                        && matches!(
-                            gap.reason.as_str(),
-                            "collector_wake_gap"
-                                | "session_end_collection_gap"
-                                | "route_lookup_pending"
-                        )
                         && gap.first_sequence <= self.monotonic_ns / 1_000_000_000,
                     "invalid skipped range",
                 )?;

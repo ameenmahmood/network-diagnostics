@@ -607,12 +607,21 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
     let expected_targets = json!([
         {"target_id": "t0", "expected_due_slots": 2, "recorded_observations": 2,
          "api_submitted_observations": 2, "explicit_gap_slots": 0,
+         "gap_evidence": null,
          "timed_echo_invocations": 2, "dispatch_lateness_p95_ms": 0.0},
         {"target_id": "t1", "expected_due_slots": 2, "recorded_observations": 0,
          "api_submitted_observations": 0, "explicit_gap_slots": 2,
+         "gap_evidence": {"collector_wake_gap_slots": 2, "route_lookup_pending_slots": 0,
+            "session_end_collection_gap_slots": 0,
+            "longest_range": {"reason": "collector_wake_gap", "slots": 2,
+                "first_scheduled_due_ns": 0, "last_scheduled_due_ns": 1_000_000_000u64}},
          "timed_echo_invocations": 0, "dispatch_lateness_p95_ms": null},
         {"target_id": "t2", "expected_due_slots": 2, "recorded_observations": 1,
          "api_submitted_observations": 0, "explicit_gap_slots": 1,
+         "gap_evidence": {"collector_wake_gap_slots": 0, "route_lookup_pending_slots": 1,
+            "session_end_collection_gap_slots": 0,
+            "longest_range": {"reason": "route_lookup_pending", "slots": 1,
+                "first_scheduled_due_ns": 1_000_000_000u64, "last_scheduled_due_ns": 1_000_000_000u64}},
          "timed_echo_invocations": 0, "dispatch_lateness_p95_ms": null}
     ]);
     let input = fixture.root.join("target-coverage.json");
@@ -646,14 +655,33 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
             assert_eq!(report["coverage"], json!({"status": "unknown"}));
         }
         let text = std::str::from_utf8(&output).unwrap();
-        for source_text in [
-            "synthetic-source",
-            "route_lookup_pending",
-            "collector_wake_gap",
-        ] {
-            assert!(!text.contains(source_text));
-        }
+        assert!(!text.contains("synthetic-source"));
     }
+    source["events"][0]["data"]["reason"] = json!("private-gap-text");
+    fs::write(&input, serde_json::to_vec(&source).unwrap()).unwrap();
+    let rejected = fixture.run(&input);
+    assert!(!rejected.status.success());
+    assert!(rejected.stdout.is_empty());
+    assert!(!String::from_utf8_lossy(&rejected.stderr).contains("private-gap-text"));
+
+    source["events"][0]["data"]["reason"] = json!("route_lookup_pending");
+    source["events"][1]["data"]["count"] = json!(1);
+    source["events"].as_array_mut().unwrap().push(json!({
+        "monotonic_ns": 2_000_000_000u64, "kind": "skipped_range", "data": {
+            "target_id": "t1", "first_sequence": 1, "count": 1,
+            "reason": "session_end_collection_gap"
+        }
+    }));
+    fs::write(&input, serde_json::to_vec(&source).unwrap()).unwrap();
+    let output = cli_ok(fixture.run(&input));
+    let report: Value = serde_json::from_slice(&output).unwrap();
+    assert_eq!(
+        report["target_coverage"][1]["gap_evidence"],
+        json!({"collector_wake_gap_slots": 1, "route_lookup_pending_slots": 0,
+            "session_end_collection_gap_slots": 1,
+            "longest_range": {"reason": "collector_wake_gap", "slots": 1,
+                "first_scheduled_due_ns": 0, "last_scheduled_due_ns": 0}})
+    );
     // The first event belongs to t2, which has an observation at slot zero.
     source["events"][0]["data"]["first_sequence"] = json!(0);
     fs::write(&input, serde_json::to_vec(&source).unwrap()).unwrap();
