@@ -17,17 +17,20 @@ pub fn dispatch_timing(observations: &[ProbeObservation]) -> DispatchTiming {
         })
         .collect();
     let timed_echo_invocations = lateness_ns.len();
-    let dispatch_lateness_p95_ms = if timed_echo_invocations == 0 {
-        None
-    } else {
-        let rank = (95 * timed_echo_invocations).div_ceil(100) - 1;
-        let (_, ns, _) = lateness_ns.select_nth_unstable(rank);
-        Some(*ns as f64 / 1_000_000.0)
-    };
+    let dispatch_lateness_p95_ms = p95_ns_to_ms(&mut lateness_ns);
     DispatchTiming {
         timed_echo_invocations,
         dispatch_lateness_p95_ms,
     }
+}
+
+pub(crate) fn p95_ns_to_ms(samples: &mut [u64]) -> Option<f64> {
+    if samples.is_empty() {
+        return None;
+    }
+    let rank = (95 * samples.len()).div_ceil(100) - 1;
+    let (_, ns, _) = samples.select_nth_unstable(rank);
+    Some(*ns as f64 / 1_000_000.0)
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]

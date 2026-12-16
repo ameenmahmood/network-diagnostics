@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — paired echo invocation timing
+
+- Report p95 time separation between the recorded echo API invocations for each eligible target pair, with a separate value for joint timeouts.
+
 ## Unreleased — joint timeout streak timing
 
 - Locate the longest run of consecutive jointly observed ICMP timeouts in each replay target pair.

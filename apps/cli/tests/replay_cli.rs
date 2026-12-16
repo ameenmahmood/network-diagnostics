@@ -687,8 +687,19 @@ fn replay_compares_only_eligible_timeout_slots_in_the_same_clock_segment() {
             item.target_id = format!("t{target}");
             item.sequence = sequence;
             item.scheduled_due_ns = sequence * 1_000_000_000;
-            item.dispatched_ns = Some(item.scheduled_due_ns);
-            item.completed_ns = item.scheduled_due_ns + 100;
+            let offset_ms = match (target, sequence) {
+                (0, 1) => 2,
+                (1, 1) => 12,
+                (0, 2) => 10,
+                (1, 2) => 6,
+                (1, 3) => 9,
+                (1, 4..=5) => 30,
+                (1, 8) => 3,
+                _ => 0,
+            };
+            let dispatch = item.scheduled_due_ns + offset_ms * 1_000_000;
+            item.dispatched_ns = Some(dispatch);
+            item.completed_ns = dispatch + 100;
             item.segment_id = u64::from(sequence >= 5 + target);
             item.route_epoch = u64::from(target == 0 && sequence >= 7);
             item.scheduling_impaired = target == 1 && sequence == 4;
@@ -718,6 +729,7 @@ fn replay_compares_only_eligible_timeout_slots_in_the_same_clock_segment() {
              "excluded_slots": {"first_only_recorded": 1, "second_only_recorded": 1,
                                 "neither_recorded": null, "clock_mismatch": 1,
                                 "scheduling_impaired": 1, "other_outcome": 1},
+             "dispatch_separation": {"p95_ms": 10.0, "both_timeouts_p95_ms": 9.0},
              "outcomes": {"both_replied": 2, "first_only_timed_out": 1,
                           "second_only_timed_out": 1, "both_timed_out": 1,
                           "longest_joint_timeout_streak": {"slots": 1,
@@ -727,11 +739,13 @@ fn replay_compares_only_eligible_timeout_slots_in_the_same_clock_segment() {
              "excluded_slots": {"first_only_recorded": 9, "second_only_recorded": 0,
                                 "neither_recorded": null, "clock_mismatch": 0,
                                 "scheduling_impaired": 0, "other_outcome": 0},
+             "dispatch_separation": {"p95_ms": null, "both_timeouts_p95_ms": null},
              "outcomes": null},
             {"first_target_id": "t1", "second_target_id": "t2", "joint_eligible_slots": 0,
              "excluded_slots": {"first_only_recorded": 9, "second_only_recorded": 0,
                                 "neither_recorded": null, "clock_mismatch": 0,
                                 "scheduling_impaired": 0, "other_outcome": 0},
+             "dispatch_separation": {"p95_ms": null, "both_timeouts_p95_ms": null},
              "outcomes": null}
         ])
     );
