@@ -4,7 +4,7 @@
 
 Branch `codex/show-observed-dispatch-lag` counts invocations at or above the collector's 100 ms lag threshold and identifies the subset without the recorded flag. The summary and replay share the calculation and keep the original observation flags. [Timing evidence](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).
 
-The CLI fixtures cover the exact threshold, late rejected calls, flagged and unflagged samples, and unavailable invocation timing. Local verification passed 122 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. The parent [zero-reply classification PR #52](https://github.com/ameenmahmood/network-diagnostics/pull/52) merged as `71e50e7cbf79f67c2d02949c19d7c89f1a32aa7c`. Next, make final coverage and its last observations durable together.
+The CLI fixtures cover the exact threshold, late rejected calls, flagged and unflagged samples, and unavailable invocation timing. Local verification passed 122 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. The parent [zero-reply classification PR #52](https://github.com/ameenmahmood/network-diagnostics/pull/52) merged as `71e50e7cbf79f67c2d02949c19d7c89f1a32aa7c`. The reviewed change `829eb44cff69c488d157c4bae22602e3613f234e` was pushed with a matching head and clean tree. Next, make final coverage and its last observations durable together.
 
 ## Zero-reply echo classification
 
