@@ -36,6 +36,8 @@ Live checks use ordinary read-only WAL access and can run while the application 
 
 A missing, malformed, inconsistent or oversized session returns an error. This in-memory check establishes format and record consistency for the selected snapshot. The database-level check reports schema and SQLite readability. [Recording validation and limits](RECORDING_REPLAY.md#accepted-format-and-limits).
 
+An unexpected stored session state appears as `unknown` in history. Inspection and export require a recognized recording state. A session undergoing retention cleanup reports that status in history and cannot be inspected or exported.
+
 ## Backups and pruning
 
 `storage backups list` inspects sibling copies independently of the main database, including when the main file is damaged or absent. Missing parent directories yield an empty inventory without creation; denied or failed directory reads remain errors. Each entry now contains a structured `inspection` result. The old ambiguous `invalid` label is replaced by `corrupt`, `inconsistent`, `unsupported` or `unavailable`; `not_checked` carries its specific limit/budget reason. Incomplete/unrecognized artifacts remain retained and counted.

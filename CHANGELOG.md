@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — validate stored session states
+
+- Restrict history to known state labels and refuse exports when a stored state cannot be interpreted.
+
 ## Unreleased — reasons for recorded skipped probes
 
 - Report recorded launch-budget skips, worker-capacity skips and unknown reasons per target in local summaries and replay.
