@@ -1,4 +1,6 @@
-use diagnostic_model::{Outcome, ProbeObservation, SendState};
+use diagnostic_model::{
+    ECHO_LAUNCH_BUDGET_REASON, Outcome, ProbeObservation, SendState, WORKER_CAPACITY_REASON,
+};
 
 use crate::scheduler::SCHEDULING_LAG_THRESHOLD_NS;
 
@@ -7,6 +9,14 @@ pub struct SubmissionCounts {
     pub submitted: usize,
     pub submission_failed: usize,
     pub not_attempted: usize,
+    pub skipped_reasons: Option<SkippedObservationReasons>,
+}
+
+#[derive(Debug, Default, serde::Serialize)]
+pub struct SkippedObservationReasons {
+    pub echo_launch_budget: usize,
+    pub worker_capacity: usize,
+    pub unknown_reason: usize,
 }
 
 /// Count recorded send states even when an invocation timestamp is unavailable.
@@ -16,7 +26,17 @@ pub fn submission_counts(observations: &[ProbeObservation]) -> SubmissionCounts 
         match observation.send_state {
             SendState::ApiSubmitted => counts.submitted += 1,
             SendState::SubmissionFailed => counts.submission_failed += 1,
-            SendState::NotAttempted => counts.not_attempted += 1,
+            SendState::NotAttempted => {
+                counts.not_attempted += 1;
+                if observation.outcome == Outcome::Skipped {
+                    let reasons = counts.skipped_reasons.get_or_insert_with(Default::default);
+                    match observation.reason.as_deref() {
+                        Some(ECHO_LAUNCH_BUDGET_REASON) => reasons.echo_launch_budget += 1,
+                        Some(WORKER_CAPACITY_REASON) => reasons.worker_capacity += 1,
+                        _ => reasons.unknown_reason += 1,
+                    }
+                }
+            }
         }
     }
     counts

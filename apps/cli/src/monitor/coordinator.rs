@@ -4,6 +4,7 @@ use diagnostic_core::{
     route::{self, RouteTracker},
     scheduler::{SCHEDULING_LAG_THRESHOLD_NS, Schedule},
 };
+use diagnostic_model::{ECHO_LAUNCH_BUDGET_REASON, WORKER_CAPACITY_REASON};
 use std::future::Future;
 use tokio::task::JoinSet;
 
@@ -151,7 +152,7 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
                                                 observation.scheduling_impaired|=observation.dispatched_ns.is_some_and(|at|at.saturating_sub(observation.scheduled_due_ns)>=SCHEDULING_LAG_THRESHOLD_NS);
                                                 observation.outcome=reply.outcome;observation.api_rtt_ms=reply.rtt_ms;observation.send_state=reply.send_state;observation.native_error=reply.code;
                                                 if reply.outcome == Outcome::Skipped {
-                                                    observation.reason=Some("echo_launch_budget".into());
+                                                    observation.reason=Some(ECHO_LAUNCH_BUDGET_REASON.into());
                                                 }
                                                 Worker::Probe(index,observation,None)
                                             }
@@ -187,12 +188,13 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
                                     missing+=due.missed;
                                     output.emit(WriteMessage::Event(now,"skipped_range".into(),serde_json::json!({"target_id":id,"first_sequence":due.first_missed_sequence,"count":due.missed,"reason":"collector_wake_gap"})));
                                 }
+                                if output.error.is_some() {break;}
                                 if routing[index] {
                                     let range=route_gaps[index].get_or_insert((due.sequence,0));range.1+=1;missing+=1;continue;
                                 }
                                 let mut observation=ProbeObservation{target_id:id,sequence:due.sequence,segment_id:clock.segment,route_epoch:paths[index].epoch(),scheduled_due_ns:due.due_ns,dispatched_ns:None,completed_ns:now,outcome:Outcome::Skipped,api_rtt_ms:None,send_state:SendState::NotAttempted,scheduling_impaired:now.saturating_sub(due.due_ns)>=SCHEDULING_LAG_THRESHOLD_NS||due.missed>0,native_error:None,reason:None};
-                                if output.error.is_some() || in_flight[index]>=2 || tasks.len()>=8 {
-                                    observation.reason=Some("worker_concurrency_or_storage_unavailable".into());output.emit(WriteMessage::Observation(observation));continue;
+                                if in_flight[index]>=2 || tasks.len()>=8 {
+                                    observation.reason=Some(WORKER_CAPACITY_REASON.into());output.emit(WriteMessage::Observation(observation));continue;
                                 }
                                 routing[index]=true;in_flight[index]+=1;
                                 let backend=backend.clone();let target=config.targets[index];

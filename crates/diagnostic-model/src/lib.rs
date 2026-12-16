@@ -140,6 +140,9 @@ pub enum SendState {
     SubmissionFailed,
 }
 
+pub const ECHO_LAUNCH_BUDGET_REASON: &str = "echo_launch_budget";
+pub const WORKER_CAPACITY_REASON: &str = "worker_capacity";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProbeObservation {

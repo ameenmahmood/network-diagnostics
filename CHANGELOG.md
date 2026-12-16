@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — reasons for recorded skipped probes
+
+- Report recorded launch-budget skips, worker-capacity skips and unknown reasons per target in local summaries and replay.
+
 ## Unreleased — native snapshot consistency
 
 - Extend the Windows loopback test to reconcile stored session counts and coverage with a verified redacted export and replay.

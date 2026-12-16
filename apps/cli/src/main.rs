@@ -394,6 +394,12 @@ fn summary(store: &Store, session: &str) -> AppResult<()> {
                 "{id} recorded echo API outcomes submitted={}, submission_failed={}, not_attempted={}",
                 submissions.submitted, submissions.submission_failed, submissions.not_attempted
             );
+            if let Some(reasons) = submissions.skipped_reasons {
+                println!(
+                    "  recorded skipped observations echo_launch_budget={}, worker_capacity={}, unknown_reason={}",
+                    reasons.echo_launch_budget, reasons.worker_capacity, reasons.unknown_reason
+                );
+            }
         }
         let timing = diagnostic_core::statistics::dispatch_timing(&items);
         let p95 = timing
