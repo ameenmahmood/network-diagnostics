@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Bound stored event fields during JSON export
+
+Branch `codex/bound-stored-event-export` checks event kind and payload byte lengths in SQLite before returning those fields to Rust. The ordinary and replay-verified exporters refuse over-limit rows with a fixed error. The boundary test uses multibyte text at 64 KiB, then checks one-byte excesses in the payload and kind. See [export and replay limits](docs/RECORDING_REPLAY.md#accepted-format-and-limits).
+
+Local Windows verification passed 134 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. The parent [RTT summary PR #66](https://github.com/ameenmahmood/network-diagnostics/pull/66) was pushed at `1b4e6faa9f4ec516a3a17ababd22104f4fea32db`. The fixture changes only disposable SQLite rows. Wider corruption recovery remains open.
+
 ## Reuse unimpaired RTT statistics
 
 Branch `codex/reuse-unimpaired-rtt-statistics` reuses the raw summary when a target/path/clock group has zero scheduling impairment flags. Both views keep their existing total RTT order and use an in-place sort. The matched release tests yielded identical replay reports for three 131,072-row shapes and identical local summary output. Measured CPU fell on the two unflagged inputs and overlapped on the mixed-flag input. See [resource measurements](docs/RESOURCE_MEASUREMENTS.md#reuse-of-unimpaired-group-statistics).
