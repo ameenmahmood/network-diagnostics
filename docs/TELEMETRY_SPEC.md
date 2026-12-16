@@ -27,6 +27,8 @@ Entity identity is session-local. Processes use PID plus creation time, not PID 
 
 Use a session-owned monotonic clock for due times, intervals and ordering. Windows native integrations align to QPC. Persist frequency and original source timestamps where conversion is needed. UTC anchors contain paired monotonic and UTC observations with pairing uncertainty. Phase 1 refreshes the anchor every 60 seconds. It starts a new segment if the UTC mapping deviates by more than 100 ms since the previous sample or since the current anchor. It also starts a new segment after a detected collection gap or monotonic discontinuity. Past monotonic samples keep their elapsed times when wall time changes. [Windows timing guidance](https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps).
 
+The monitor schedules a wake at the nearest probe due time, one-second health boundary or stop deadline. Each scheduled wake checks the clock, with the health boundary keeping samples active during longer probe intervals. Probe due times stay anchored to the session start. Scheduler wakeups can arrive late and retain their existing gap and impairment accounting. [Tokio timer behavior](https://docs.rs/tokio/latest/tokio/time/fn.sleep_until.html).
+
 Create a new clock segment after suspend/resume or discontinuity; record explicit gaps. Do not assume every platform monotonic clock includes suspend time. Compare only within a valid mapped domain. ETW or wall-clock-only events retain original times and mapping uncertainty; ambiguous events cannot support fine timing claims. One-second counters represent intervals, not instantaneous spikes. First counter samples may be warm-up/unavailable.
 
 ## Probe observation

@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Wake the monitor at scheduled deadlines
+
+Branch `codex/wake-monitor-at-scheduled-deadlines` replaces the fixed polling timer with a wait for the next probe, one-second health sample or stop deadline. The scheduler test checks each wake boundary and preserves the existing missed-slot logic. Coalesced route events record when the monitor observed the notification. See [clock sampling](docs/TELEMETRY_SPEC.md#clock-mapping).
+
+Local Windows verification passed 137 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. Four matched 15-second release runs each replayed 30 replies with complete coverage. Their CPU readings overlapped. The parent [session inspection PR #71](https://github.com/ameenmahmood/network-diagnostics/pull/71) merged as `dc23df3b50032670f1e1d9042794c5050577e495`. See [scheduled wake measurements](docs/RESOURCE_MEASUREMENTS.md#scheduled-wakeups).
+
 ## Read-only validation of a stored session
 
 Branch `codex/check-stored-session` adds `storage check-session SESSION_ID`. It reads a consistent snapshot and validates the original header, observations and events with the replay loader. The buffer uses the existing 64 MiB write limit and the loader reads it directly. Output contains only the observed state, counts and terminal coverage. See [session validation](docs/STORAGE_CHECKS.md#check-one-stored-session).

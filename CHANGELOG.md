@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — deadline-driven monitor wakeups
+
+- Wake for the next probe, clock sample or collection deadline while preserving missed-slot accounting.
+
 ## Unreleased — verify a recorded session
 
 - Add a read-only session check that validates stored observations and scheduler coverage with the bounded replay loader.

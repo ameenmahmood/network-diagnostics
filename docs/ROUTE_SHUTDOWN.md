@@ -12,6 +12,8 @@ The Windows collector checks that credit immediately before the echo API invocat
 
 Each destination has independent route epochs, including availability loss/recovery, route metric changes and adapter-index reuse with a different LUID. Missing/denied routes yield explicit target-unavailable outcomes and native codes, without elevating or stopping an unrelated healthy destination. An on-link/tunnel route with no gateway produces no substitute. An IPv6 link-local next hop requires a destination scope the CLI cannot yet represent; `--gateway` skips it with an explanation while retaining the original external target.
 
+The monitor observes coalesced route notifications on probe or one-second health wakes. The notification event gives the time the monitor observed it. Destination-specific route lookup still runs before each probe.
+
 Due slots arriving while a target's lookup is still pending are compressed into one bounded pending range for that target, emitted as `skipped_range` with `reason: route_lookup_pending`. They count as missing measurements and interrupt full-window coverage; they are not timeouts or packet loss. These ranges have no invented path epoch. This also avoids assigning a later unsent slot an old epoch while an earlier delayed lookup eventually returns a new route. Replay reconciles the ranges with the same end-window accounting as other scheduler gaps.
 
 ## Stop and ownership contract
