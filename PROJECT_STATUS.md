@@ -4,7 +4,7 @@
 
 Branch `codex/show-recorded-gap-reasons` summarizes explicit skipped ranges for each target using typed reason values. It reports how many due slots each reason covers and where the longest individual range falls on the scheduled timeline. Missing terminal coverage still leaves the full expected count unknown. [Replay coverage](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).
 
-The synthetic CLI contract covers all three supported reasons, longest-range ties, unavailable evidence, and rejection of an unknown private-text reason. Local verification passed 121 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. The parent [recorded route PR #50](https://github.com/ameenmahmood/network-diagnostics/pull/50) merged as `1584da00a0b54cad86dd903fd486922aa2334094`. Next, verify how the live collector classifies an echo API failure with zero replies.
+The synthetic CLI contract covers all three supported reasons, longest-range ties, unavailable evidence, and rejection of an unknown private-text reason. Local verification passed 121 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. The parent [recorded route PR #50](https://github.com/ameenmahmood/network-diagnostics/pull/50) merged as `1584da00a0b54cad86dd903fd486922aa2334094`. The reviewed change `3d1b1c2e8923e006de894aa6f6252da9df40383e` was pushed with a matching head and clean tree. Next, verify how the live collector classifies an echo API failure with zero replies.
 
 ## Recorded route coverage
 
