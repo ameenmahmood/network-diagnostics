@@ -245,6 +245,9 @@ fn summary_distinguishes_short_windows_missing_slots_and_unknown_coverage() {
             )
         );
         assert!(report.contains(
+            "echo invocations at least 100 ms late: 0 (0 without a recorded impairment flag)"
+        ));
+        assert!(report.contains(
             "t1 scheduler dispatch lateness p95=unavailable (timed echo API invocations=0)"
         ));
         assert!(report.contains("replies=1"));
@@ -608,21 +611,22 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
         {"target_id": "t0", "expected_due_slots": 2, "recorded_observations": 2,
          "api_submitted_observations": 2, "explicit_gap_slots": 0,
          "gap_evidence": null,
-         "timed_echo_invocations": 2, "dispatch_lateness_p95_ms": 0.0},
+         "timed_echo_invocations": 2, "dispatch_lateness_p95_ms": 0.0,
+         "late_dispatches": {"invocations": 0, "without_recorded_impairment_flag": 0}},
         {"target_id": "t1", "expected_due_slots": 2, "recorded_observations": 0,
          "api_submitted_observations": 0, "explicit_gap_slots": 2,
          "gap_evidence": {"collector_wake_gap_slots": 2, "route_lookup_pending_slots": 0,
             "session_end_collection_gap_slots": 0,
             "longest_range": {"reason": "collector_wake_gap", "slots": 2,
                 "first_scheduled_due_ns": 0, "last_scheduled_due_ns": 1_000_000_000u64}},
-         "timed_echo_invocations": 0, "dispatch_lateness_p95_ms": null},
+         "timed_echo_invocations": 0, "dispatch_lateness_p95_ms": null, "late_dispatches": null},
         {"target_id": "t2", "expected_due_slots": 2, "recorded_observations": 1,
          "api_submitted_observations": 0, "explicit_gap_slots": 1,
          "gap_evidence": {"collector_wake_gap_slots": 0, "route_lookup_pending_slots": 1,
             "session_end_collection_gap_slots": 0,
             "longest_range": {"reason": "route_lookup_pending", "slots": 1,
                 "first_scheduled_due_ns": 1_000_000_000u64, "last_scheduled_due_ns": 1_000_000_000u64}},
-         "timed_echo_invocations": 0, "dispatch_lateness_p95_ms": null}
+         "timed_echo_invocations": 0, "dispatch_lateness_p95_ms": null, "late_dispatches": null}
     ]);
     let input = fixture.root.join("target-coverage.json");
     for stop_reason in [Some("user_stop"), Some("collector_error"), None] {
@@ -1066,11 +1070,19 @@ fn replay_dispatch_lateness_uses_nearest_rank_and_includes_rejected_invocations(
         .map(|sequence| {
             let mut item = template.clone();
             let due_ns = sequence * 1_000_000_000;
-            let dispatch_ns = due_ns + sequence * 1_000_000;
+            let lateness_ms = match sequence {
+                16 => 99,
+                17 => 100,
+                18 => 101,
+                19 => 300,
+                _ => sequence,
+            };
+            let dispatch_ns = due_ns + lateness_ms * 1_000_000;
             item["sequence"] = json!(sequence);
             item["scheduled_due_ns"] = json!(due_ns);
             item["dispatched_ns"] = json!(dispatch_ns);
             item["completed_ns"] = json!(dispatch_ns + 100);
+            item["scheduling_impaired"] = json!(matches!(sequence, 16 | 18));
             if sequence == 19 {
                 item["outcome"] = json!("local_error");
                 item["api_rtt_ms"] = Value::Null;
@@ -1087,7 +1099,11 @@ fn replay_dispatch_lateness_uses_nearest_rank_and_includes_rejected_invocations(
     let target = &report["target_coverage"][0];
     assert_eq!(target["api_submitted_observations"], 19);
     assert_eq!(target["timed_echo_invocations"], 20);
-    assert_eq!(target["dispatch_lateness_p95_ms"], 18.0);
+    assert_eq!(target["dispatch_lateness_p95_ms"], 101.0);
+    assert_eq!(
+        target["late_dispatches"],
+        json!({"invocations": 3, "without_recorded_impairment_flag": 2})
+    );
     assert_eq!(report["coverage"], json!({"status": "unknown"}));
     assert!(!fixture.root.join("untouched-runtime").exists());
 }

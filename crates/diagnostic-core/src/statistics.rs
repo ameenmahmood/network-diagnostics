@@ -1,19 +1,34 @@
 use diagnostic_model::{Outcome, ProbeObservation, SendState};
 
+use crate::scheduler::SCHEDULING_LAG_THRESHOLD_NS;
+
 #[derive(Debug, PartialEq)]
 pub struct DispatchTiming {
     pub timed_echo_invocations: usize,
     pub dispatch_lateness_p95_ms: Option<f64>,
+    pub late_dispatches: Option<LateDispatchCounts>,
+}
+
+#[derive(Debug, Default, PartialEq, serde::Serialize)]
+pub struct LateDispatchCounts {
+    pub invocations: usize,
+    pub without_recorded_impairment_flag: usize,
 }
 
 /// Scheduler lateness for one target, including timed submissions the echo API rejected.
 pub fn dispatch_timing(observations: &[ProbeObservation]) -> DispatchTiming {
+    let mut late = LateDispatchCounts::default();
     let mut lateness_ns: Vec<_> = observations
         .iter()
         .filter(|item| item.send_state != SendState::NotAttempted)
         .filter_map(|item| {
             let dispatch = item.dispatched_ns.filter(|&ns| ns <= item.completed_ns)?;
-            dispatch.checked_sub(item.scheduled_due_ns)
+            let lateness = dispatch.checked_sub(item.scheduled_due_ns)?;
+            if lateness >= SCHEDULING_LAG_THRESHOLD_NS {
+                late.invocations += 1;
+                late.without_recorded_impairment_flag += usize::from(!item.scheduling_impaired);
+            }
+            Some(lateness)
         })
         .collect();
     let timed_echo_invocations = lateness_ns.len();
@@ -21,6 +36,7 @@ pub fn dispatch_timing(observations: &[ProbeObservation]) -> DispatchTiming {
     DispatchTiming {
         timed_echo_invocations,
         dispatch_lateness_p95_ms,
+        late_dispatches: (timed_echo_invocations > 0).then_some(late),
     }
 }
 
@@ -205,6 +221,7 @@ pub(crate) mod tests {
             DispatchTiming {
                 timed_echo_invocations: 0,
                 dispatch_lateness_p95_ms: None,
+                late_dispatches: None,
             }
         );
         samples.push(observation(0, Some(10.0)));
@@ -213,6 +230,7 @@ pub(crate) mod tests {
             DispatchTiming {
                 timed_echo_invocations: 1,
                 dispatch_lateness_p95_ms: Some(0.0),
+                late_dispatches: Some(LateDispatchCounts::default()),
             }
         );
     }

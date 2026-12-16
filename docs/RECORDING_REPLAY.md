@@ -55,6 +55,8 @@ When replay reconciles a recorded window, `coverage.stop_reason` carries the val
 
 `timed_echo_invocations` counts records with an echo API invocation timestamp, including local submission failures. `dispatch_lateness_p95_ms` is the nearest-rank 95th percentile of elapsed time from scheduled due time to that invocation for the target. It is null when there are no timestamped invocations. This is scheduler evidence. Echo RTT and application traffic have separate timing.
 
+`late_dispatches` counts timestamped invocations at least 100 ms after their scheduled due time, including the subset without a recorded scheduling impairment flag. No valid timing produces null. The replay calculation preserves the original quality flags and leaves the cause of a timing difference unresolved.
+
 Each group includes an `observation_window` in elapsed nanoseconds. `first_scheduled_due_ns` and `last_scheduled_due_ns` bound the due times of stored observations in that group. `latest_completion_ns` is the greatest completion timestamp among those observations, including impaired and local outcomes. A late completion can extend past another group's first due time. These are observation bounds. They leave the exact route transition time and continuity within the window unknown.
 
 Group metrics include `longest_timeout_streak` in scheduled slots. A streak requires consecutive recorded ICMP timeouts in the same target, clock segment and route epoch. Missing slots and other outcomes break streaks. The quality-filtered view also breaks at impaired samples. When there are no eligible replies or timeouts, the value is null. A group with replies and zero timeouts reports zero.

@@ -1,3 +1,5 @@
+pub const SCHEDULING_LAG_THRESHOLD_NS: u64 = 100_000_000;
+
 #[derive(Debug, PartialEq)]
 pub struct Due {
     pub target: usize,

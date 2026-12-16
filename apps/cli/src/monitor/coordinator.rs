@@ -2,7 +2,7 @@ use super::*;
 use diagnostic_core::{
     launch::LaunchGate,
     route::{self, RouteTracker},
-    scheduler::{LaunchBudget, Schedule},
+    scheduler::{LaunchBudget, SCHEDULING_LAG_THRESHOLD_NS, Schedule},
 };
 use std::future::Future;
 use tokio::task::JoinSet;
@@ -149,14 +149,14 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
                                         match result {
                                             Ok(reply)=>{
                                                 observation.dispatched_ns=reply.api_invoked_at.map(|at|at.saturating_duration_since(origin).as_nanos() as u64);
-                                                observation.scheduling_impaired|=observation.dispatched_ns.is_some_and(|at|at.saturating_sub(observation.scheduled_due_ns)>=100_000_000);
+                                                observation.scheduling_impaired|=observation.dispatched_ns.is_some_and(|at|at.saturating_sub(observation.scheduled_due_ns)>=SCHEDULING_LAG_THRESHOLD_NS);
                                                 observation.outcome=reply.outcome;observation.api_rtt_ms=reply.rtt_ms;observation.send_state=reply.send_state;observation.native_error=reply.code;
                                                 Worker::Probe(index,observation,None)
                                             }
                                             Err(error)=>{
                                                 observation.dispatched_ns=error.echo_invoked_at.map(|at|at.saturating_duration_since(origin).as_nanos() as u64);
                                                 observation.send_state=if observation.dispatched_ns.is_some(){SendState::ApiSubmitted}else{SendState::NotAttempted};
-                                                observation.scheduling_impaired|=observation.dispatched_ns.is_some_and(|at|at.saturating_sub(observation.scheduled_due_ns)>=100_000_000);
+                                                observation.scheduling_impaired|=observation.dispatched_ns.is_some_and(|at|at.saturating_sub(observation.scheduled_due_ns)>=SCHEDULING_LAG_THRESHOLD_NS);
                                                 observation.outcome=Outcome::LocalError;observation.native_error=Some(error.code);observation.reason=Some(error.to_string());Worker::Probe(index,observation,Some(error))
                                             }
                                         }
@@ -188,7 +188,7 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
                                 if routing[index] {
                                     let range=route_gaps[index].get_or_insert((due.sequence,0));range.1+=1;missing+=1;continue;
                                 }
-                                let mut observation=ProbeObservation{target_id:id,sequence:due.sequence,segment_id:clock.segment,route_epoch:paths[index].epoch(),scheduled_due_ns:due.due_ns,dispatched_ns:None,completed_ns:now,outcome:Outcome::Skipped,api_rtt_ms:None,send_state:SendState::NotAttempted,scheduling_impaired:now.saturating_sub(due.due_ns)>=100_000_000||due.missed>0,native_error:None,reason:None};
+                                let mut observation=ProbeObservation{target_id:id,sequence:due.sequence,segment_id:clock.segment,route_epoch:paths[index].epoch(),scheduled_due_ns:due.due_ns,dispatched_ns:None,completed_ns:now,outcome:Outcome::Skipped,api_rtt_ms:None,send_state:SendState::NotAttempted,scheduling_impaired:now.saturating_sub(due.due_ns)>=SCHEDULING_LAG_THRESHOLD_NS||due.missed>0,native_error:None,reason:None};
                                 if output.error.is_some() || in_flight[index]>=2 || tasks.len()>=8 {
                                     observation.reason=Some("worker_concurrency_or_storage_unavailable".into());output.emit(WriteMessage::Observation(observation));continue;
                                 }

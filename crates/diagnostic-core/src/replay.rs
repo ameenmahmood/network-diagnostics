@@ -1,7 +1,7 @@
 //! Pure deterministic summaries of validated recordings; never launches probes.
 use crate::{
     anomaly::{LatencySpikes, SPIKE_DETECTION_VERSION, summarize_latency_spikes},
-    statistics::{Summary, p95_ns_to_ms, summarize},
+    statistics::{LateDispatchCounts, Summary, p95_ns_to_ms, summarize},
 };
 use diagnostic_model::{
     Outcome, ProbeObservation, Provenance, SendState,
@@ -66,6 +66,7 @@ pub struct TargetCoverage {
     pub gap_evidence: Option<GapEvidence>,
     pub timed_echo_invocations: usize,
     pub dispatch_lateness_p95_ms: Option<f64>,
+    pub late_dispatches: Option<LateDispatchCounts>,
 }
 
 #[derive(Debug, Serialize)]
@@ -346,6 +347,7 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
                 gap_evidence,
                 timed_echo_invocations: timing.timed_echo_invocations,
                 dispatch_lateness_p95_ms: timing.dispatch_lateness_p95_ms,
+                late_dispatches: timing.late_dispatches,
             }
         })
         .collect();

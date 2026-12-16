@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — measured late echo invocations
+
+- Count echo API invocations at least 100 ms late and report how many lacked a recorded scheduling impairment flag.
+
 ## Unreleased — zero-reply echo classification
 
 - Record local echo API failures with zero replies as submission failures while retaining the invocation timestamp and native code.
