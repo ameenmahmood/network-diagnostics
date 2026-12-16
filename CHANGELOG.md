@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — exact probe launch budget
+
+- Refill the global probe budget in integer nanoseconds and preserve its latest refill point on stale readings.
+
 ## Unreleased — borrow replay event payloads
 
 - Read deferred event payloads from the existing bounded input buffer instead of copying each payload before strict decoding.

@@ -1,4 +1,6 @@
 pub const SCHEDULING_LAG_THRESHOLD_NS: u64 = 100_000_000;
+const LAUNCH_COST_NS: u64 = 250_000_000;
+const LAUNCH_CAPACITY_NS: u64 = 4 * LAUNCH_COST_NS;
 
 #[derive(Debug, PartialEq)]
 pub struct Due {
@@ -76,25 +78,27 @@ impl Schedule {
 }
 
 pub struct LaunchBudget {
-    tokens: f64,
+    credit_ns: u64,
     updated_ns: u64,
 }
 impl Default for LaunchBudget {
     fn default() -> Self {
         Self {
-            tokens: 4.0,
+            credit_ns: LAUNCH_CAPACITY_NS,
             updated_ns: 0,
         }
     }
 }
 impl LaunchBudget {
     pub fn take(&mut self, now_ns: u64) -> bool {
-        self.tokens = (self.tokens
-            + now_ns.saturating_sub(self.updated_ns) as f64 * 4.0 / 1_000_000_000.0)
-            .min(4.0);
-        self.updated_ns = now_ns;
-        if self.tokens >= 1.0 {
-            self.tokens -= 1.0;
+        let elapsed_ns = now_ns.saturating_sub(self.updated_ns);
+        self.credit_ns = self
+            .credit_ns
+            .saturating_add(elapsed_ns)
+            .min(LAUNCH_CAPACITY_NS);
+        self.updated_ns = self.updated_ns.max(now_ns);
+        if self.credit_ns >= LAUNCH_COST_NS {
+            self.credit_ns -= LAUNCH_COST_NS;
             true
         } else {
             false
@@ -129,6 +133,34 @@ mod tests {
         assert!(budget.take(250_000_000));
         assert!(!budget.take(250_000_001));
         assert!(budget.take(60_000_000_000));
+    }
+    #[test]
+    fn stale_elapsed_reads_do_not_refill_the_launch_budget_twice() {
+        let mut budget = LaunchBudget::default();
+        for _ in 0..4 {
+            assert!(budget.take(0));
+        }
+        assert!(budget.take(250_000_000));
+        assert!(!budget.take(100_000_000));
+        assert!(!budget.take(499_999_999));
+        assert!(budget.take(500_000_000));
+        assert!(!budget.take(500_000_000));
+    }
+    #[test]
+    fn polling_frequency_does_not_change_the_exact_refill_boundary() {
+        let mut budget = LaunchBudget::default();
+        for _ in 0..4 {
+            assert!(budget.take(0));
+        }
+        for elapsed_ms in 1..250 {
+            assert!(!budget.take(elapsed_ms * 1_000_000));
+        }
+        assert!(!budget.take(249_999_999));
+        assert!(budget.take(250_000_000));
+        for _ in 0..4 {
+            assert!(budget.take(u64::MAX));
+        }
+        assert!(!budget.take(u64::MAX));
     }
     #[test]
     fn terminal_pause_accounts_for_unobserved_tail_without_sending_catchup() {
