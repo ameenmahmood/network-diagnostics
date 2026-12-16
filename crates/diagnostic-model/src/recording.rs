@@ -162,9 +162,16 @@ impl Recording {
     }
     fn read_bounded(reader: impl Read, limit: usize) -> Result<Self> {
         let bytes = read_input(reader, limit)?;
-        preflight(&bytes)?;
+        Self::from_bytes(&bytes)
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        if bytes.len() > MAX_RECORDING_BYTES {
+            return Err(RecordingError::TooLarge);
+        }
+        preflight(bytes)?;
         let wire: WireRecording<'_> =
-            serde_json::from_slice(&bytes).map_err(|error| RecordingError::Json {
+            serde_json::from_slice(bytes).map_err(|error| RecordingError::Json {
                 line: error.line(),
                 column: error.column(),
             })?;

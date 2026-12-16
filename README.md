@@ -66,6 +66,8 @@ Storage defaults to seven days and 512 MiB. `storage configure --retention-days 
 
 `storage check` reports bounded read-only SQLite/schema results with distinct unavailable, unsupported, inconsistent, corrupt and inconclusive states. Backup listing works even if the main database is unreadable or absent. See [check scope and limits](docs/STORAGE_CHECKS.md).
 
+`storage check-session SESSION_ID` checks one stored session's observations and coverage locally and reports its state and counts. [Session validation](docs/STORAGE_CHECKS.md#check-one-stored-session).
+
 The ordinary test suite includes [synthetic process-termination recovery and a bounded recording mutation corpus](docs/RECOVERY_CORPUS.md). These improve regression evidence; hardware power-loss behavior and wider fuzzing remain unverified.
 
 An explicit [synthetic resource experiment](docs/RESOURCE_MEASUREMENTS.md) measures larger database/backup reads and offline replay, including the 64 MiB input boundary. It identified and reduced speculative replay-buffer growth; broad overhead/soak acceptance remains open.

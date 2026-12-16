@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — verify a recorded session
+
+- Add a read-only session check that validates stored observations and scheduler coverage with the bounded replay loader.
+
 ## Unreleased — validate stored session headers
 
 - Bound stored header text and reject headers whose session ID contradicts the selected session.

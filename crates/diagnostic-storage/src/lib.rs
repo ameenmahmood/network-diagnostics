@@ -1,6 +1,6 @@
 //! Local single-writer storage with transactional batches and explicit status.
 use diagnostic_model::recording::{
-    EndCoverage, MAX_EVENT_BYTES, MAX_RECORDING_BYTES, Recording, RecordingError,
+    EndCoverage, MAX_EVENT_BYTES, MAX_RECORDING_BYTES, RecordedState, Recording, RecordingError,
 };
 use diagnostic_model::{ClockAnchor, ProbeObservation, RouteInfo, SessionHeader};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -77,6 +77,16 @@ pub enum FileFormat {
     Csv,
 }
 
+#[derive(Debug, serde::Serialize)]
+pub struct SessionInspection {
+    pub format_version: u8,
+    pub state: RecordedState,
+    pub target_count: usize,
+    pub observation_count: usize,
+    pub event_count: usize,
+    pub end_coverage: Option<EndCoverage>,
+}
+
 struct ExportByteLimit<'a> {
     writer: &'a mut dyn Write,
     remaining: usize,
@@ -96,6 +106,27 @@ impl Write for ExportByteLimit<'_> {
 
     fn flush(&mut self) -> std::io::Result<()> {
         self.writer.flush()
+    }
+}
+
+#[derive(Default)]
+struct RecordingBuffer(Vec<u8>);
+
+impl Write for RecordingBuffer {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let needed = self.0.len() + bytes.len();
+        if needed > self.0.capacity() {
+            let capacity = needed.next_power_of_two().max(4096);
+            self.0
+                .try_reserve_exact(capacity - self.0.len())
+                .map_err(|_| std::io::Error::other("recording buffer allocation failed"))?;
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }
 
@@ -616,6 +647,40 @@ impl Store {
         snapshot.commit()?;
         Ok(())
     }
+
+    /// Check one stored session using the original payloads and the bounded replay loader.
+    pub fn inspect_session(&self, session: &str) -> Result<SessionInspection> {
+        let mut buffer = RecordingBuffer::default();
+        self.export_json_with_replay_limit(session, &mut buffer, true)?;
+        let recording = Recording::from_bytes(&buffer.0)?;
+        Ok(SessionInspection {
+            format_version: 1,
+            state: recording.reported_state(),
+            target_count: recording.config().target_count,
+            observation_count: recording.observations().len(),
+            event_count: recording.event_count(),
+            end_coverage: recording.end().cloned(),
+        })
+    }
+
+    fn export_json_with_replay_limit(
+        &self,
+        session: &str,
+        out: &mut dyn Write,
+        include_sensitive: bool,
+    ) -> Result<()> {
+        let mut bounded = ExportByteLimit {
+            writer: out,
+            remaining: MAX_RECORDING_BYTES,
+            exceeded: false,
+        };
+        let result = self.export_json(session, &mut bounded, include_sensitive);
+        if bounded.exceeded {
+            return Err(RecordingError::TooLarge.into());
+        }
+        result
+    }
+
     /// Publish a fully written export atomically without replacing any existing
     /// path. A hard link provides no-clobber semantics on Windows and Unix.
     /// Filesystems without hard-link support return an explicit error.
@@ -662,16 +727,7 @@ impl Store {
         match format {
             FileFormat::Json => self.export_json(session, &mut writer, include_sensitive)?,
             FileFormat::VerifiedJson => {
-                let mut bounded = ExportByteLimit {
-                    writer: &mut writer,
-                    remaining: MAX_RECORDING_BYTES,
-                    exceeded: false,
-                };
-                let result = self.export_json(session, &mut bounded, include_sensitive);
-                if bounded.exceeded {
-                    return Err(RecordingError::TooLarge.into());
-                }
-                result?;
+                self.export_json_with_replay_limit(session, &mut writer, include_sensitive)?
             }
             FileFormat::Csv => self.export_csv(session, &mut writer)?,
         }
