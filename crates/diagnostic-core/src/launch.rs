@@ -1,13 +1,35 @@
 //! Cooperative submission barrier. Pending native requests keep their owners.
-use std::sync::{
-    RwLock,
-    atomic::{AtomicBool, Ordering},
+use crate::scheduler::LaunchBudget;
+use std::{
+    sync::{
+        Mutex, RwLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Instant,
 };
 
-#[derive(Default)]
+#[derive(Debug, PartialEq)]
+pub enum EchoAdmission<T> {
+    Invoked(T),
+    Cancelled,
+    RateLimited,
+}
+
 pub struct LaunchGate {
     closed: AtomicBool,
     active: RwLock<()>,
+    budget: Mutex<LaunchBudget>,
+    origin: Instant,
+}
+impl Default for LaunchGate {
+    fn default() -> Self {
+        Self {
+            closed: AtomicBool::new(false),
+            active: RwLock::new(()),
+            budget: Mutex::new(LaunchBudget::default()),
+            origin: Instant::now(),
+        }
+    }
 }
 impl LaunchGate {
     /// Operations may run concurrently. Keep only API invocation/error capture
@@ -22,6 +44,41 @@ impl LaunchGate {
         } else {
             Some(operation())
         }
+    }
+
+    /// Check time and rate at the point where the caller can invoke the echo API.
+    /// The budget lock is released before invoking the native call.
+    pub fn submit_echo<T>(
+        &self,
+        deadline: Option<Instant>,
+        operation: impl FnOnce(Instant) -> T,
+    ) -> EchoAdmission<T> {
+        self.submit_echo_with_clock(deadline, Instant::now, operation)
+    }
+
+    fn submit_echo_with_clock<T>(
+        &self,
+        deadline: Option<Instant>,
+        clock: impl FnOnce() -> Instant,
+        operation: impl FnOnce(Instant) -> T,
+    ) -> EchoAdmission<T> {
+        self.submit(|| {
+            let mut budget = self
+                .budget
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let now = clock();
+            if self.is_closed() || deadline.is_some_and(|end| now >= end) {
+                return EchoAdmission::Cancelled;
+            }
+            let elapsed = now.saturating_duration_since(self.origin).as_nanos();
+            if !budget.take(elapsed.min(u64::MAX as u128) as u64) {
+                return EchoAdmission::RateLimited;
+            }
+            drop(budget);
+            EchoAdmission::Invoked(operation(now))
+        })
+        .unwrap_or(EchoAdmission::Cancelled)
     }
     /// Reject new operations first, then wait for admitted calls to return.
     /// This cannot interrupt a native call already inside its submission section.
@@ -57,7 +114,7 @@ mod tests {
             let (release, wait) = mpsc::channel();
             releases.push(release);
             workers.push(std::thread::spawn(move || {
-                gate.submit(|| {
+                gate.submit_echo(None, |_| {
                     entered.send(()).unwrap();
                     wait.recv_timeout(Duration::from_secs(3)).unwrap();
                 })
@@ -85,7 +142,7 @@ mod tests {
             release.send(()).unwrap();
         }
         for worker in workers {
-            assert!(worker.join().unwrap().is_some());
+            assert_eq!(worker.join().unwrap(), EchoAdmission::Invoked(()));
         }
         stopper.join().unwrap();
         ack.recv_timeout(Duration::from_secs(3)).unwrap();
@@ -98,5 +155,36 @@ mod tests {
         gate.close();
         gate.close();
         assert!(gate.submit(|| 0).is_none());
+    }
+
+    #[test]
+    fn echo_credit_is_charged_at_admission_and_expired_work_spends_none() {
+        let gate = LaunchGate::default();
+        let now = gate.origin;
+        let refuse = |_| panic!("unexpected echo invocation");
+        assert_eq!(
+            gate.submit_echo_with_clock(Some(now), || now, refuse),
+            EchoAdmission::<Instant>::Cancelled
+        );
+        for _ in 0..4 {
+            assert_eq!(
+                gate.submit_echo_with_clock(None, || now, |started| started),
+                EchoAdmission::Invoked(now)
+            );
+        }
+        let refill = now + Duration::from_millis(250);
+        assert_eq!(
+            gate.submit_echo_with_clock(None, || refill - Duration::from_nanos(1), refuse),
+            EchoAdmission::RateLimited
+        );
+        assert_eq!(
+            gate.submit_echo_with_clock(None, || refill, |started| started),
+            EchoAdmission::Invoked(refill)
+        );
+        gate.close();
+        assert_eq!(
+            gate.submit_echo_with_clock(None, || panic!("clock read after close"), refuse),
+            EchoAdmission::Cancelled
+        );
     }
 }

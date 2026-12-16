@@ -2,7 +2,7 @@ use super::*;
 use diagnostic_core::{
     launch::LaunchGate,
     route::{self, RouteTracker},
-    scheduler::{LaunchBudget, SCHEDULING_LAG_THRESHOLD_NS, Schedule},
+    scheduler::{SCHEDULING_LAG_THRESHOLD_NS, Schedule},
 };
 use std::future::Future;
 use tokio::task::JoinSet;
@@ -66,7 +66,6 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
     let deadline = origin + Duration::from_secs(config.duration_seconds);
     let duration_ns = config.duration_seconds * 1_000_000_000;
     let mut schedule = Schedule::new(config.targets.len(), config.interval_ms * 1_000_000);
-    let mut budget = LaunchBudget::default();
     let mut clock = ClockTracker::default();
     let mut paths: Vec<_> = (0..config.targets.len())
         .map(|_| RouteTracker::default())
@@ -136,7 +135,7 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
                             observation.segment_id=clock.segment;
                             match result {
                                 Err(error)=>{observation.outcome=Outcome::TargetUnavailable;observation.native_error=Some(error.code);observation.reason=Some(error.to_string());output.emit(WriteMessage::Observation(observation));}
-                                Ok(selected) if output.error.is_none() && budget.take(elapsed(origin))=>{
+                                Ok(selected) if output.error.is_none()=>{
                                     in_flight[index]+=1;
                                     let backend=backend.clone();let gate=gate.clone();let target=config.targets[index];let timeout=config.timeout_ms;
                                     tasks.spawn_blocking(move||{
@@ -151,6 +150,9 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
                                                 observation.dispatched_ns=reply.api_invoked_at.map(|at|at.saturating_duration_since(origin).as_nanos() as u64);
                                                 observation.scheduling_impaired|=observation.dispatched_ns.is_some_and(|at|at.saturating_sub(observation.scheduled_due_ns)>=SCHEDULING_LAG_THRESHOLD_NS);
                                                 observation.outcome=reply.outcome;observation.api_rtt_ms=reply.rtt_ms;observation.send_state=reply.send_state;observation.native_error=reply.code;
+                                                if reply.outcome == Outcome::Skipped {
+                                                    observation.reason=Some("echo_launch_budget".into());
+                                                }
                                                 Worker::Probe(index,observation,None)
                                             }
                                             Err(error)=>{
@@ -162,7 +164,7 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
                                         }
                                     });
                                 }
-                                Ok(_)=>{observation.reason=Some("probe_launch_budget_or_storage_unavailable".into());output.emit(WriteMessage::Observation(observation));}
+                                Ok(_)=>{}
                             }
                         }
                     }
