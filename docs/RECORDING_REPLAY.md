@@ -35,6 +35,8 @@ All JSON export modes bound individual stored event fields. A kind can occupy up
 
 Local summary, JSON export and CSV export cap stored observation payloads at 4 KiB per row. A decoded observation must agree with its stored target, segment, route epoch, sequence and completion time. Invalid rows produce fixed errors so unrelated text or conflicting target identities cannot enter a report.
 
+Stored session headers also have a 4 KiB limit. The reader requires the header ID to match its session key before using the metadata. Malformed headers return a fixed error.
+
 Strict typed decoding retains duplicate-field detection, including inside event payloads. Events use the existing serde_json `raw_value` feature to defer payload parsing until the known kind and size can be checked; raw text is then decoded into strict typed contracts, never executed or copied into console output. Error messages give bounded fixed reasons or JSON line/column rather than reflecting attacker-supplied field names/values. A depth scan precedes deferred parsing. [Serde strict containers](https://serde.rs/container-attrs.html), [serde_json RawValue](https://docs.rs/serde_json/latest/serde_json/value/struct.RawValue.html), [JSON end validation and recursion limits](https://docs.rs/serde_json/latest/serde_json/struct.Deserializer.html).
 
 Deferred event payloads borrow the bounded input buffer during validation. Replay releases the buffer before analysis. The [matched synthetic experiment](RESOURCE_MEASUREMENTS.md#borrowed-replay-event-payloads) checks the memory effect and report stability.
