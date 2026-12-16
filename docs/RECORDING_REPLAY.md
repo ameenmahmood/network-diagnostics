@@ -69,6 +69,8 @@ Replay validates the whole recording before emitting JSON. Analysis retains the 
 
 `excluded_slots` reports slots recorded by only one target, plus slots with a clock mismatch, scheduling impairment or an outcome outside the comparison. When both observations are present, the first applicable exclusion is counted in that order. An explicit skipped range can account for a slot without supplying an observation. `neither_recorded` counts slots where both observations are absent inside a reconciled end window and is null if that window is unknown. For a reconciled recording, eligible and excluded counts add up to the expected due slots for each pair.
 
+`longest_joint_timeout_streak` gives the slot count and first and last scheduled due times for the longest run where both targets timed out. Missing or excluded slots, replies, and changes in either route epoch or the shared clock segment break a streak. Ties keep the earliest run. The value is null if there were no paired timeouts. The window locates samples on the timeline and leaves outage duration unknown.
+
 Matching refers to the scheduled slot. Actual invocation times can differ, and the selected routes can change or share infrastructure. Joint ICMP timeouts leave both the location of the problem and application packet loss unresolved.
 
 ## Replay latency spike evidence

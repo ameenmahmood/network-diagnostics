@@ -90,6 +90,14 @@ pub struct PairedOutcomes {
     pub first_only_timed_out: u64,
     pub second_only_timed_out: u64,
     pub both_timed_out: u64,
+    pub longest_joint_timeout_streak: Option<JointTimeoutStreak>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+pub struct JointTimeoutStreak {
+    pub slots: u64,
+    pub first_scheduled_due_ns: u64,
+    pub last_scheduled_due_ns: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -128,6 +136,8 @@ fn paired_outcomes(
     let mut second = second.iter().peekable();
     let mut outcomes = PairedOutcomes::default();
     let mut excluded = ExcludedPairSlots::default();
+    let mut previous_timeout: Option<(&ProbeObservation, &ProbeObservation)> = None;
+    let mut streak = JointTimeoutStreak::default();
     while let (Some(&a), Some(&b)) = (first.peek(), second.peek()) {
         match a.sequence.cmp(&b.sequence) {
             Ordering::Less => {
@@ -153,7 +163,28 @@ fn paired_outcomes(
                     (Some(false), Some(false)) => outcomes.both_replied += 1,
                     (Some(true), Some(false)) => outcomes.first_only_timed_out += 1,
                     (Some(false), Some(true)) => outcomes.second_only_timed_out += 1,
-                    (Some(true), Some(true)) => outcomes.both_timed_out += 1,
+                    (Some(true), Some(true)) => {
+                        outcomes.both_timed_out += 1;
+                        let contiguous = previous_timeout.is_some_and(|(prior_a, prior_b)| {
+                            prior_a.sequence + 1 == a.sequence
+                                && prior_a.segment_id == a.segment_id
+                                && prior_a.route_epoch == a.route_epoch
+                                && prior_b.route_epoch == b.route_epoch
+                        });
+                        if !contiguous {
+                            streak.slots = 0;
+                            streak.first_scheduled_due_ns = a.scheduled_due_ns;
+                        }
+                        streak.slots += 1;
+                        streak.last_scheduled_due_ns = a.scheduled_due_ns;
+                        if outcomes
+                            .longest_joint_timeout_streak
+                            .is_none_or(|longest| streak.slots > longest.slots)
+                        {
+                            outcomes.longest_joint_timeout_streak = Some(streak);
+                        }
+                        previous_timeout = Some((a, b));
+                    }
                     _ => excluded.other_outcome += 1,
                 }
             }
@@ -279,5 +310,44 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
         timeout_comparisons,
         groups,
         interpretation: "Untrusted recording with no authenticity verification. API submission alone does not establish wire transmission. ICMP timeouts alone do not establish application packet loss. Recorded anomalies are source claims. Root cause is inconclusive.",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::statistics::tests::observation;
+
+    #[test]
+    fn joint_timeout_streak_breaks_at_gaps_routes_and_clock_segments() {
+        let first: Vec<_> = [0, 1, 3, 4, 5]
+            .map(|sequence| observation(sequence, None))
+            .into();
+        let mut second = first.clone();
+        let (outcomes, _) = paired_outcomes(&first, &second, None);
+        let longest = outcomes.longest_joint_timeout_streak.unwrap();
+        assert_eq!(longest.slots, 3);
+        assert_eq!(longest.first_scheduled_due_ns, 3_000_000_000);
+        assert_eq!(longest.last_scheduled_due_ns, 5_000_000_000);
+
+        for item in &mut second[3..] {
+            item.route_epoch = 1;
+        }
+        let (outcomes, _) = paired_outcomes(&first, &second, None);
+        let longest = outcomes.longest_joint_timeout_streak.unwrap();
+        assert_eq!(longest.slots, 2);
+        assert_eq!(longest.first_scheduled_due_ns, 0);
+        assert_eq!(longest.last_scheduled_due_ns, 1_000_000_000);
+
+        let mut first = first;
+        first[1].segment_id = 1;
+        second[1].segment_id = 1;
+        for item in &mut second[3..] {
+            item.scheduling_impaired = true;
+        }
+        let (outcomes, _) = paired_outcomes(&first[..2], &second[..2], None);
+        assert_eq!(outcomes.longest_joint_timeout_streak.unwrap().slots, 1);
+        let (outcomes, _) = paired_outcomes(&first[3..], &second[3..], None);
+        assert!(outcomes.longest_joint_timeout_streak.is_none());
     }
 }
