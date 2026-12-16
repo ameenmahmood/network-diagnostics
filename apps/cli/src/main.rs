@@ -82,6 +82,10 @@ enum StorageCommand {
     Status,
     /// Check SQLite/schema readability without migration, recovery or repair.
     Check,
+    /// Check one stored session's recorded observations and coverage using the replay loader.
+    CheckSession {
+        session: String,
+    },
     /// Inspect or explicitly prune closed safety backups while idle.
     Backups {
         #[command(subcommand)]
@@ -208,6 +212,14 @@ fn storage_command(command: StorageCommand) -> AppResult<()> {
         }
         return Ok(());
     }
+    if let StorageCommand::CheckSession { ref session } = command {
+        let store = Store::open_readonly(&path).map_err(|_| storage_open_error(&path))?;
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&store.inspect_session(session)?)?
+        );
+        return Ok(());
+    }
     if let StorageCommand::Backups { command } = command {
         if matches!(command, BackupCommand::List) {
             println!(
@@ -314,7 +326,10 @@ fn storage_command(command: StorageCommand) -> AppResult<()> {
                 println!("{}", serde_json::to_string(&store.compact_legacy()?)?);
             }
         }
-        StorageCommand::Status | StorageCommand::Check | StorageCommand::Backups { .. } => {
+        StorageCommand::Status
+        | StorageCommand::Check
+        | StorageCommand::CheckSession { .. }
+        | StorageCommand::Backups { .. } => {
             unreachable!()
         }
     }

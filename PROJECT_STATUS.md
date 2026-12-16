@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Read-only validation of a stored session
+
+Branch `codex/check-stored-session` adds `storage check-session SESSION_ID`. It reads a consistent snapshot and validates the original header, observations and events with the replay loader. The buffer uses the existing 64 MiB write limit and the loader reads it directly. Output contains only the observed state, counts and terminal coverage. See [session validation](docs/STORAGE_CHECKS.md#check-one-stored-session).
+
+Local Windows verification passed 136 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. The synthetic CLI test checks a valid session and rejects an overlapping gap without producing output. The baseline [Phase 1 evidence PR #70](https://github.com/ameenmahmood/network-diagnostics/pull/70) merged as `e4e902f9565b1bc75a61afed8c8b1df6c3d74a85` and passed hosted post-merge checks. The report describes consistency for the selected snapshot. Recording authenticity remains unverified.
+
 ## Verified export and Phase 1 acceptance evidence
 
 Branch `codex/document-verified-export-and-phase1-evidence` documents `export --verify-replay` alongside current scheduler, outcome and export checks. A five-second release run recorded ten replies across IPv4 and IPv6 loopback with complete coverage. Verified redacted export, strict replay and read-only storage check passed. [Phase 1 acceptance evidence](docs/PHASE_1_VALIDATION.md#acceptance-matrix).

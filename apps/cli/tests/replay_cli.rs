@@ -733,6 +733,22 @@ fn verified_export_publishes_only_after_bounded_replay_accepts_the_snapshot() {
             .unwrap()
     };
     let baseline = fs::read(&database).unwrap();
+    let inspect = || {
+        cli(&runtime)
+            .args(["storage", "check-session", session])
+            .output()
+            .unwrap()
+    };
+    let inspected = cli_ok(inspect());
+    let report: Value = serde_json::from_slice(&inspected).unwrap();
+    assert_eq!(report["format_version"], 1);
+    assert_eq!(report["state"], "completed");
+    assert_eq!(report["target_count"], 1);
+    assert_eq!(report["observation_count"], 5);
+    assert_eq!(report["end_coverage"]["coverage_complete"], true);
+    assert!(!String::from_utf8_lossy(&inspected).contains("private-"));
+    assert!(!String::from_utf8_lossy(&inspected).contains("192.0.2."));
+    assert_eq!(fs::read(&database).unwrap(), baseline);
     let checked = fixture.root.join("verified.json");
     let ordinary = fixture.root.join("ordinary.json");
     let message = String::from_utf8(cli_ok(export(&checked, &["--verify-replay"]))).unwrap();
@@ -748,6 +764,12 @@ fn verified_export_publishes_only_after_bounded_replay_accepts_the_snapshot() {
         &json!({"target_id":"t0","first_sequence":4,"count":1,"reason":"session_end_collection_gap"}))
         .unwrap();
     drop(store);
+    let failed_inspection = inspect();
+    assert!(!failed_inspection.status.success());
+    assert!(failed_inspection.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&failed_inspection.stderr).contains("gap overlaps an observation")
+    );
     let refused = fixture.root.join("refused.json");
     let result = export(&refused, &["--verify-replay"]);
     assert!(!result.status.success());

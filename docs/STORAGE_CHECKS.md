@@ -4,6 +4,7 @@ Implemented in internal 0.1.5 on 2026-12-05. `storage check` reports basic SQLit
 
 ```powershell
 & $nd storage check
+& $nd storage check-session SESSION_ID
 & $nd storage backups list
 ```
 
@@ -28,6 +29,12 @@ Checks use a fresh read-only connection, connection-local `query_only`/`trusted_
 The default budget stops when its five-second deadline is observed or the callback allowance runs out. Callbacks are requested approximately every 1,000 VM instructions: up to 10,000 may continue, and the next callback interrupts if the deadline has not already done so. The stopping callback is counted too; it is not another successful work allowance. Main-file plus existing WAL/SHM/journal allocation must be at most 512 MiB at the initial metadata check. Backup inspection shares one five-second/callback budget across at most 64 copies; directory/artifact limits remain 1,024/256. Larger valid databases/copies can be inconclusive even under a deliberately larger storage quota and require manual review. Budgets are cooperative, not hard I/O deadlines, disk reservations or measured peak-memory guarantees. Progress hooks are removed and read transactions ended on failed/cancelled checks. [SQLite progress callback](https://sqlite.org/c3ref/progress_handler.html).
 
 Live checks use ordinary read-only WAL access and can run while the application writer lock is held. SQLite may use/create auxiliary WAL coordination files when permitted; logical data and journal mode are not changed. These explicit checks consume CPU/I/O and can temporarily retain a read snapshot. They are not automatic background work. Standalone backups instead use escaped immutable read-only URIs after rejecting sidecars. Immutable mode assumes a closed, stable copy; detected size/modification changes are inconclusive. Explicit UNC/network spellings, non-Unicode and relative paths are unsupported for validation; filesystem aliasing/blocked I/O and same-user replacement are not a security boundary. [SQLite immutable URI contract](https://sqlite.org/uri.html), [read-only WAL access](https://sqlite.org/wal.html#read_only_databases).
+
+## Check one stored session
+
+`storage check-session SESSION_ID` opens the local database read-only and checks one selected session using the strict replay loader. It reads a consistent snapshot, bounds its in-memory recording to 64 MiB and checks the original stored fields. It prints the observed state, target and record counts, and independently reconciled end coverage when the source has a terminal record. Sessions without one show `end_coverage: null`. Input identities and free text stay out of the report.
+
+A missing, malformed, inconsistent or oversized session returns an error. This in-memory check establishes format and record consistency for the selected snapshot. The database-level check reports schema and SQLite readability. [Recording validation and limits](RECORDING_REPLAY.md#accepted-format-and-limits).
 
 ## Backups and pruning
 
