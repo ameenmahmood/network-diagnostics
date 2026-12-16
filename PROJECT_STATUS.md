@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Validate stored observation rows before reporting
+
+Branch `codex/validate-stored-observation-rows` bounds stored observation text at 4 KiB per row and checks that JSON agrees with the indexed target, segment, epoch, sequence and completion time. The three readers share a fixed-error decoder. Synthetic tests cover the exact boundary, a malformed payload and a contradictory target reference. See [export and replay limits](docs/RECORDING_REPLAY.md#accepted-format-and-limits).
+
+Local Windows verification passed 135 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. The release harness passed all 38 synthetic contracts, preserved input hashes and left the dense replay runtime absent. Its 403,501,938 bytes of artifacts are local. [Event bounds PR #67](https://github.com/ameenmahmood/network-diagnostics/pull/67) merged as `c243d13f500551344a02d7c38c657e3e28aaabfb`. Physical media damage and broad soak coverage remain open.
+
 ## Bound stored event fields during JSON export
 
 Branch `codex/bound-stored-event-export` checks event kind and payload byte lengths in SQLite before returning those fields to Rust. The ordinary and replay-verified exporters refuse over-limit rows with a fixed error. The boundary test uses multibyte text at 64 KiB, then checks one-byte excesses in the payload and kind. See [export and replay limits](docs/RECORDING_REPLAY.md#accepted-format-and-limits).

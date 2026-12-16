@@ -54,6 +54,8 @@ Next: review coverage-guided fuzz targets/tooling and environment/license requir
 
 ## V2 maximum-group/event shape
 
+The 2026-12-16 release rerun after adding stored observation validation passed all 38 synthetic contracts. It accepted the exact 64 MiB replay input, rejected the first excess byte and processed the 4,096-group dense report within the harness output limit. Input hashes matched, the dense runtime directory stayed absent, and the run retained 403,501,938 bytes outside the source tree.
+
 The fixed `dense_paths_events_v1` fixture is shared by portable integration tests and the explicit release fixture generator in `tools/recording_shape.rs`. It streams 16,384 observations over four targets, 4,096 target/clock/route groups and four clock segments. Each group has three replies (10/20/30 ms), one timeout and one scheduling-impaired reply. There are exactly 65,536 typed events: four clock anchors, 4,096 route events, 61,435 redacted markers and one session end. Headers/anchor reasons contain a named synthetic privacy canary; reports must omit it. Dense mode creates only JSON, independently of the separate Store-generated database size fixtures.
 
 Two portable tests verify exact-limit acceptance, expected raw/filtered counts/means/timeout rates, no jitter bridge across filtered/timeout/path gaps, source-text privacy and observation-order invariance. Three negative cases add one group, add one event, and regress event ordering. They must reject with bounded errors. These chosen boundary cases are not coverage-guided fuzzing or proof that all accepted payload combinations are safe.

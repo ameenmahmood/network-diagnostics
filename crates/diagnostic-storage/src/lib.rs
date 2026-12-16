@@ -26,6 +26,8 @@ pub use space::{SPACE_FLOOR_BYTES, SpaceStatus};
 pub use validation::{CheckReason, CheckStatus, ValidationReport, check_database};
 pub const DATABASE_SCHEMA_VERSION: u32 = 2;
 const MAX_EVENT_KIND_BYTES: usize = 64;
+const MAX_OBSERVATION_BYTES: usize = 4096;
+const OBSERVATION_READ_COLUMNS: &str = "CASE WHEN octet_length(json) <= ?1 THEN json END, target_id, segment, epoch, sequence, completed_ns";
 const BASE_SCHEMA:&str="CREATE TABLE sessions(id TEXT PRIMARY KEY, created_ns INTEGER NOT NULL, state TEXT NOT NULL, header TEXT NOT NULL);
 CREATE TABLE observations(session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, target_id TEXT NOT NULL, segment INTEGER NOT NULL, epoch INTEGER NOT NULL, sequence INTEGER NOT NULL, completed_ns INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(session_id,target_id,segment,sequence));
 CREATE TABLE events(id INTEGER PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, monotonic_ns INTEGER NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL);
@@ -115,6 +117,27 @@ fn read_integer(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> 
             Box::new(error),
         )
     })
+}
+
+fn read_observation(row: &rusqlite::Row<'_>) -> Result<ProbeObservation> {
+    let invalid = || StorageError::Invalid("invalid stored observation payload".into());
+    let json: Option<String> = row.get(0)?;
+    let json =
+        json.ok_or_else(|| StorageError::Invalid("stored observation exceeds size limit".into()))?;
+    let value: ProbeObservation = serde_json::from_str(&json).map_err(|_| invalid())?;
+    value.validate().map_err(|_| invalid())?;
+    let target = row.get_ref(1)?;
+    if target.as_str().map_err(|_| invalid())? != value.target_id
+        || read_integer(row, 2)? != value.segment_id
+        || read_integer(row, 3)? != value.route_epoch
+        || read_integer(row, 4)? != value.sequence
+        || read_integer(row, 5)? != value.completed_ns
+    {
+        return Err(StorageError::Invalid(
+            "stored observation contradicts its index".into(),
+        ));
+    }
+    Ok(value)
 }
 
 pub struct Store {
@@ -259,6 +282,12 @@ impl Store {
         for item in items {
             item.validate()
                 .map_err(|e| StorageError::Invalid(e.to_string()))?;
+            let json = serde_json::to_string(item)?;
+            if json.len() > MAX_OBSERVATION_BYTES {
+                return Err(StorageError::Invalid(
+                    "stored observation exceeds size limit".into(),
+                ));
+            }
             connection.execute(
                 "INSERT INTO observations VALUES(?1,?2,?3,?4,?5,?6,?7)",
                 params![
@@ -268,7 +297,7 @@ impl Store {
                     sql_integer(item.route_epoch)?,
                     sql_integer(item.sequence)?,
                     sql_integer(item.completed_ns)?,
-                    serde_json::to_string(item)?
+                    json
                 ],
             )?;
         }
@@ -479,14 +508,14 @@ impl Store {
         Ok(Some(end))
     }
     pub fn observations(&self, session: &str, target: &str) -> Result<Vec<ProbeObservation>> {
-        let mut statement = self.connection.prepare("SELECT json FROM observations WHERE session_id=?1 AND target_id=?2 ORDER BY segment,epoch,sequence LIMIT 86401")?;
+        let mut statement = self.connection.prepare(&format!(
+            "SELECT {OBSERVATION_READ_COLUMNS} FROM observations
+             WHERE session_id=?2 AND target_id=?3 ORDER BY segment,epoch,sequence LIMIT 86401",
+        ))?;
         let mut result = Vec::new();
-        for row in statement.query_map(params![session, target], |row| row.get::<_, String>(0))? {
-            let value: ProbeObservation = serde_json::from_str(&row?)?;
-            value
-                .validate()
-                .map_err(|e| StorageError::Invalid(e.to_string()))?;
-            result.push(value);
+        let mut rows = statement.query(params![MAX_OBSERVATION_BYTES as i64, session, target])?;
+        while let Some(row) = rows.next()? {
+            result.push(read_observation(row)?);
         }
         if result.len() > 86400 {
             return Err(StorageError::Invalid("observation limit exceeded".into()));
@@ -519,14 +548,13 @@ impl Store {
             metadata
         )?;
         let mut first = true;
-        let mut statement = self.connection.prepare(
-            "SELECT json FROM observations WHERE session_id=?1 ORDER BY target_id,segment,sequence",
-        )?;
-        for row in statement.query_map([session], |row| row.get::<_, String>(0))? {
-            let mut observation: ProbeObservation = serde_json::from_str(&row?)?;
-            observation
-                .validate()
-                .map_err(|error| StorageError::Invalid(error.to_string()))?;
+        let mut statement = self.connection.prepare(&format!(
+            "SELECT {OBSERVATION_READ_COLUMNS} FROM observations
+             WHERE session_id=?2 ORDER BY target_id,segment,sequence",
+        ))?;
+        let mut observations = statement.query(params![MAX_OBSERVATION_BYTES as i64, session])?;
+        while let Some(row) = observations.next()? {
+            let mut observation = read_observation(row)?;
             if !include_sensitive {
                 observation.reason = None;
             }
@@ -659,14 +687,13 @@ impl Store {
             out,
             "target_id,sequence,segment_id,route_epoch,due_ns,dispatch_ns,complete_ns,outcome,api_rtt_ms,scheduling_impaired"
         )?;
-        let mut statement = self.connection.prepare(
-            "SELECT json FROM observations WHERE session_id=?1 ORDER BY target_id,segment,sequence",
-        )?;
-        for row in statement.query_map([session], |row| row.get::<_, String>(0))? {
-            let value: ProbeObservation = serde_json::from_str(&row?)?;
-            value
-                .validate()
-                .map_err(|e| StorageError::Invalid(e.to_string()))?;
+        let mut statement = self.connection.prepare(&format!(
+            "SELECT {OBSERVATION_READ_COLUMNS} FROM observations
+             WHERE session_id=?2 ORDER BY target_id,segment,sequence",
+        ))?;
+        let mut observations = statement.query(params![MAX_OBSERVATION_BYTES as i64, session])?;
+        while let Some(row) = observations.next()? {
+            let value = read_observation(row)?;
             if !value.target_id.bytes().all(|b| b.is_ascii_alphanumeric()) {
                 return Err(StorageError::Invalid("unsafe CSV target ID".into()));
             }
@@ -989,6 +1016,53 @@ mod tests {
             Err(StorageError::Invalid(_))
         ));
         assert!(store.observations(&h.session_id, "t0").unwrap().is_empty());
+    }
+
+    #[test]
+    fn observation_reads_refuse_large_malformed_or_misindexed_rows() {
+        let mut store = Store::memory().unwrap();
+        let h = header();
+        let session = &h.session_id;
+        store.create_session(&h, 1).unwrap();
+        let sample = observation();
+        store
+            .write_batch(session, std::slice::from_ref(&sample))
+            .unwrap();
+        let mut exact = serde_json::to_string(&sample).unwrap();
+        exact.push_str(&" ".repeat(MAX_OBSERVATION_BYTES - exact.len()));
+        store
+            .connection
+            .execute("UPDATE observations SET json=?1", [&exact])
+            .unwrap();
+        assert_eq!(store.observations(session, "t0").unwrap().len(), 1);
+        store.export_json(session, &mut Vec::new(), false).unwrap();
+        store.export_csv(session, &mut Vec::new()).unwrap();
+
+        let mut wrong_target = sample;
+        wrong_target.target_id = "t1".into();
+        for (payload, expected) in [
+            (format!("{exact} "), "stored observation exceeds size limit"),
+            (
+                r#"{"private-test-canary":true}"#.into(),
+                "invalid stored observation payload",
+            ),
+            (
+                serde_json::to_string(&wrong_target).unwrap(),
+                "stored observation contradicts its index",
+            ),
+        ] {
+            store
+                .connection
+                .execute("UPDATE observations SET json=?1", [&payload])
+                .unwrap();
+            for result in [
+                store.observations(session, "t0").map(|_| ()),
+                store.export_json(session, &mut Vec::new(), false),
+                store.export_csv(session, &mut Vec::new()),
+            ] {
+                assert_eq!(result.unwrap_err().to_string(), expected);
+            }
+        }
     }
 
     #[test]

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — validate stored observation rows
+
+- Bound stored observation reads and require the payload to agree with its indexed target, time and sequence fields in summaries and exports.
+
 ## Unreleased — bound stored event reads during export
 
 - Apply event kind and payload byte limits before retrieving stored event text for JSON export.
