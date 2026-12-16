@@ -679,8 +679,8 @@ fn replay_compares_only_eligible_timeout_slots_in_the_same_clock_segment() {
         .remove(0);
     let mut observations = Vec::new();
     for target in 0..2 {
-        for sequence in 0..9 {
-            if target == 1 && sequence == 6 {
+        for sequence in 0..10 {
+            if matches!((target, sequence), (0, 9) | (1, 6)) {
                 continue;
             }
             let mut item = template.clone();
@@ -703,7 +703,7 @@ fn replay_compares_only_eligible_timeout_slots_in_the_same_clock_segment() {
         }
     }
     source["header"]["target_count"] = json!(3);
-    source["header"]["duration_seconds"] = json!(10);
+    source["header"]["duration_seconds"] = json!(11);
     source["events"] = json!([]);
     observations.reverse();
     source["observations"] = serde_json::to_value(&observations).unwrap();
@@ -715,15 +715,51 @@ fn replay_compares_only_eligible_timeout_slots_in_the_same_clock_segment() {
         report["timeout_comparisons"],
         json!([
             {"first_target_id": "t0", "second_target_id": "t1", "joint_eligible_slots": 5,
+             "excluded_slots": {"first_only_recorded": 1, "second_only_recorded": 1,
+                                "neither_recorded": null, "clock_mismatch": 1,
+                                "scheduling_impaired": 1, "other_outcome": 1},
              "outcomes": {"both_replied": 2, "first_only_timed_out": 1,
                           "second_only_timed_out": 1, "both_timed_out": 1}},
             {"first_target_id": "t0", "second_target_id": "t2", "joint_eligible_slots": 0,
+             "excluded_slots": {"first_only_recorded": 9, "second_only_recorded": 0,
+                                "neither_recorded": null, "clock_mismatch": 0,
+                                "scheduling_impaired": 0, "other_outcome": 0},
              "outcomes": null},
             {"first_target_id": "t1", "second_target_id": "t2", "joint_eligible_slots": 0,
+             "excluded_slots": {"first_only_recorded": 9, "second_only_recorded": 0,
+                                "neither_recorded": null, "clock_mismatch": 0,
+                                "scheduling_impaired": 0, "other_outcome": 0},
              "outcomes": null}
         ])
     );
     assert_eq!(report["coverage"]["status"], "unknown");
+
+    source["state"] = json!("interrupted");
+    let gap = |id, first, count| {
+        json!({"kind": "skipped_range", "monotonic_ns": 11_000_000_000u64, "data": {
+            "target_id": id, "first_sequence": first, "count": count, "reason": "collector_wake_gap"
+        }})
+    };
+    source["events"] = json!([
+        gap("t0", 9, 2),
+        gap("t1", 6, 1),
+        gap("t1", 10, 1),
+        gap("t2", 0, 11),
+        {"kind": "session_end", "monotonic_ns": 11_000_000_000u64, "data": {
+            "stop_reason": "duration", "stop_horizon_ns": 11_000_000_000u64,
+            "actual_end_ns": 11_000_000_000u64, "expected_slots_per_target": 11,
+            "missing_due_slots": 15, "coverage_complete": false
+        }}
+    ]);
+    fs::write(&input, serde_json::to_vec(&source).unwrap()).unwrap();
+    let output = cli_ok(fixture.run(&input));
+    let finished: Value = serde_json::from_slice(&output).unwrap();
+    assert_eq!(finished["coverage"]["status"], "recorded_window");
+    let mut expected = report["timeout_comparisons"].clone();
+    for (index, neither) in [1, 2, 2].into_iter().enumerate() {
+        expected[index]["excluded_slots"]["neither_recorded"] = json!(neither);
+    }
+    assert_eq!(finished["timeout_comparisons"], expected);
     assert!(!fixture.root.join("untouched-runtime").exists());
 }
 

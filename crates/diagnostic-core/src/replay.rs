@@ -70,7 +70,18 @@ pub struct TimeoutComparison {
     pub first_target_id: String,
     pub second_target_id: String,
     pub joint_eligible_slots: u64,
+    pub excluded_slots: ExcludedPairSlots,
     pub outcomes: Option<PairedOutcomes>,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct ExcludedPairSlots {
+    pub first_only_recorded: u64,
+    pub second_only_recorded: u64,
+    pub neither_recorded: Option<u64>,
+    pub clock_mismatch: u64,
+    pub scheduling_impaired: u64,
+    pub other_outcome: u64,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -97,7 +108,7 @@ pub enum Coverage {
 }
 
 fn eligible_timeout(observation: &ProbeObservation) -> Option<bool> {
-    if observation.scheduling_impaired || observation.send_state != SendState::ApiSubmitted {
+    if observation.send_state != SendState::ApiSubmitted {
         return None;
     }
     match observation.outcome {
@@ -107,34 +118,53 @@ fn eligible_timeout(observation: &ProbeObservation) -> Option<bool> {
     }
 }
 
-fn paired_outcomes(first: &[ProbeObservation], second: &[ProbeObservation]) -> PairedOutcomes {
+fn paired_outcomes(
+    first: &[ProbeObservation],
+    second: &[ProbeObservation],
+    expected_due_slots: Option<u64>,
+) -> (PairedOutcomes, ExcludedPairSlots) {
+    let first_count = first.len() as u64;
     let mut first = first.iter().peekable();
     let mut second = second.iter().peekable();
     let mut outcomes = PairedOutcomes::default();
+    let mut excluded = ExcludedPairSlots::default();
     while let (Some(&a), Some(&b)) = (first.peek(), second.peek()) {
         match a.sequence.cmp(&b.sequence) {
             Ordering::Less => {
+                excluded.first_only_recorded += 1;
                 first.next();
             }
             Ordering::Greater => {
+                excluded.second_only_recorded += 1;
                 second.next();
             }
             Ordering::Equal => {
                 first.next();
                 second.next();
-                if a.segment_id == b.segment_id {
-                    match (eligible_timeout(a), eligible_timeout(b)) {
-                        (Some(false), Some(false)) => outcomes.both_replied += 1,
-                        (Some(true), Some(false)) => outcomes.first_only_timed_out += 1,
-                        (Some(false), Some(true)) => outcomes.second_only_timed_out += 1,
-                        (Some(true), Some(true)) => outcomes.both_timed_out += 1,
-                        _ => {}
-                    }
+                if a.segment_id != b.segment_id {
+                    excluded.clock_mismatch += 1;
+                    continue;
+                }
+                if a.scheduling_impaired || b.scheduling_impaired {
+                    excluded.scheduling_impaired += 1;
+                    continue;
+                }
+                match (eligible_timeout(a), eligible_timeout(b)) {
+                    (Some(false), Some(false)) => outcomes.both_replied += 1,
+                    (Some(true), Some(false)) => outcomes.first_only_timed_out += 1,
+                    (Some(false), Some(true)) => outcomes.second_only_timed_out += 1,
+                    (Some(true), Some(true)) => outcomes.both_timed_out += 1,
+                    _ => excluded.other_outcome += 1,
                 }
             }
         }
     }
-    outcomes
+    excluded.first_only_recorded += first.len() as u64;
+    excluded.second_only_recorded += second.len() as u64;
+    // Reconciled coverage bounds the union of the two targets' recorded slots.
+    excluded.neither_recorded =
+        expected_due_slots.map(|slots| slots - first_count - excluded.second_only_recorded);
+    (outcomes, excluded)
 }
 
 pub fn analyze(recording: &Recording) -> Report<'_> {
@@ -215,7 +245,7 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
     let mut timeout_comparisons = Vec::new();
     for (index, (first_id, first, _)) in targets.iter().enumerate() {
         for (second_id, second, _) in &targets[index + 1..] {
-            let outcomes = paired_outcomes(first, second);
+            let (outcomes, excluded_slots) = paired_outcomes(first, second, expected_due_slots);
             let joint_eligible_slots = outcomes.both_replied
                 + outcomes.first_only_timed_out
                 + outcomes.second_only_timed_out
@@ -224,6 +254,7 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
                 first_target_id: first_id.clone(),
                 second_target_id: second_id.clone(),
                 joint_eligible_slots,
+                excluded_slots,
                 outcomes: (joint_eligible_slots > 0).then_some(outcomes),
             });
         }
