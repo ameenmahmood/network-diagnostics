@@ -4,6 +4,8 @@ Status: accepted design, partially implemented. Internal 0.1.5 adds [structured 
 
 ## Implemented Phase 1 policy
 
+The recorder commits the final observation batch, available session-end coverage and terminal state in one transaction. If finalization fails, earlier committed batches remain readable and the writer attempts to mark the session interrupted with unknown terminal coverage.
+
 Internal version 0.1.1 keeps telemetry/export schema v1 separate from database schema v2. Defaults are seven days and 512 MiB; validated ranges are 1–365 days and 16–8192 MiB. `storage configure` saves settings without deleting sessions. The next monitoring startup performs one maintenance step before creating a session; `storage maintain --steps 16` explicitly performs up to 16 idle steps (allowed 1–128). A process-wide exclusive OS file lock serializes monitoring, configuration, migration and maintenance; queries do not recover or migrate databases. [Rust file locking](https://doc.rust-lang.org/std/fs/struct.File.html#method.try_lock).
 
 Each step removes at most 256 observation/event rows from one expired completed/interrupted session, then its header when empty. A committed `purging` state allows restart recovery and prevents exporting partially deleted sessions as intact. Once purging starts it finishes even if retention is subsequently increased. Sessions expire by creation UTC; clock changes can affect expiration. Running sessions are protected. Summaries and exports use read snapshots; pinned readers explicitly defer checkpoint truncation rather than producing a false cleanup success.

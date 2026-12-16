@@ -1,4 +1,5 @@
 //! Local single-writer storage with transactional batches and explicit status.
+use diagnostic_model::recording::EndCoverage;
 use diagnostic_model::{ClockAnchor, ProbeObservation, RouteInfo, SessionHeader};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
@@ -210,17 +211,26 @@ impl Store {
         Ok(())
     }
     pub fn write_batch(&mut self, session: &str, items: &[ProbeObservation]) -> Result<()> {
+        self.enforce_quota()?;
+        let transaction = self.connection.transaction()?;
+        Self::insert_observations(&transaction, session, items)?;
+        transaction.commit()?;
+        Ok(())
+    }
+    fn insert_observations(
+        connection: &Connection,
+        session: &str,
+        items: &[ProbeObservation],
+    ) -> Result<()> {
         if items.len() > 256 {
             return Err(StorageError::Invalid(
                 "writer batch exceeds 256 rows".into(),
             ));
         }
-        self.enforce_quota()?;
-        let transaction = self.connection.transaction()?;
         for item in items {
             item.validate()
                 .map_err(|e| StorageError::Invalid(e.to_string()))?;
-            transaction.execute(
+            connection.execute(
                 "INSERT INTO observations VALUES(?1,?2,?3,?4,?5,?6,?7)",
                 params![
                     session,
@@ -233,7 +243,6 @@ impl Store {
                 ],
             )?;
         }
-        transaction.commit()?;
         Ok(())
     }
     pub fn event(
@@ -244,11 +253,20 @@ impl Store {
         value: &serde_json::Value,
     ) -> Result<()> {
         self.enforce_quota()?;
+        Self::insert_event(&self.connection, session, ns, kind, value)
+    }
+    fn insert_event(
+        connection: &Connection,
+        session: &str,
+        ns: u64,
+        kind: &str,
+        value: &impl serde::Serialize,
+    ) -> Result<()> {
         let json = serde_json::to_string(value)?;
         if json.len() > 64 * 1024 {
             return Err(StorageError::Invalid("event exceeds size limit".into()));
         }
-        self.connection.execute(
+        connection.execute(
             "INSERT INTO events(session_id,monotonic_ns,kind,json) VALUES(?1,?2,?3,?4)",
             params![session, sql_integer(ns)?, kind, json],
         )?;
@@ -287,6 +305,64 @@ impl Store {
             "UPDATE sessions SET state=?1 WHERE id=?2",
             params![state, session],
         )?;
+        self.checkpoint_finished_session()
+    }
+    /// Commit the final observation batch, coverage and state as a single unit.
+    pub fn finish_collection(
+        &mut self,
+        session: &str,
+        items: &[ProbeObservation],
+        end: Option<&EndCoverage>,
+        interrupted: bool,
+    ) -> Result<()> {
+        if !interrupted && !end.is_some_and(|coverage| coverage.coverage_complete) {
+            return Err(StorageError::Invalid(
+                "completed collection requires complete terminal coverage".into(),
+            ));
+        }
+        if let Some(coverage) = end {
+            let config = self.header(session)?.config;
+            config
+                .validate()
+                .map_err(|e| StorageError::Invalid(e.to_string()))?;
+            coverage
+                .validate_window(
+                    config.duration_seconds * 1_000_000_000,
+                    config.interval_ms * 1_000_000,
+                    config.targets.len(),
+                )
+                .map_err(|e| StorageError::Invalid(e.to_string()))?;
+        }
+        if !items.is_empty() || end.is_some() {
+            self.enforce_quota()?;
+        }
+        let transaction = self.connection.transaction()?;
+        Self::insert_observations(&transaction, session, items)?;
+        if let Some(coverage) = end {
+            Self::insert_event(
+                &transaction,
+                session,
+                coverage.actual_end_ns,
+                "session_end",
+                coverage,
+            )?;
+        }
+        let state = if interrupted {
+            "interrupted"
+        } else {
+            "completed"
+        };
+        let updated = transaction.execute(
+            "UPDATE sessions SET state=?1 WHERE id=?2 AND state='running'",
+            params![state, session],
+        )?;
+        if updated != 1 {
+            return Err(StorageError::Invalid("collection is not running".into()));
+        }
+        transaction.commit()?;
+        self.checkpoint_finished_session()
+    }
+    fn checkpoint_finished_session(&self) -> Result<()> {
         if self.checkpoint_idle()? {
             eprintln!(
                 "storage: final checkpoint deferred by an active reader; committed data remains in WAL"
@@ -643,6 +719,60 @@ mod tests {
         assert_eq!(store.recover_interrupted().unwrap(), 1);
         assert_eq!(store.history().unwrap()[0].1, "interrupted");
     }
+
+    #[test]
+    fn final_state_failure_rolls_back_the_tail_and_coverage() {
+        let mut store = Store::memory().unwrap();
+        let h = header();
+        let session = &h.session_id;
+        store.create_session(&h, 1).unwrap();
+        store.write_batch(session, &[observation()]).unwrap();
+        let tail = ProbeObservation {
+            sequence: 1,
+            scheduled_due_ns: 1_000_000_000,
+            dispatched_ns: Some(1_000_000_000),
+            completed_ns: 1_000_000_010,
+            ..observation()
+        };
+        let coverage = EndCoverage {
+            stop_reason: "user_stop".into(),
+            stop_horizon_ns: 1_500_000_000,
+            actual_end_ns: 1_500_000_001,
+            expected_slots_per_target: 2,
+            missing_due_slots: 0,
+            coverage_complete: true,
+        };
+        store
+            .connection
+            .execute_batch(
+                "CREATE TEMP TRIGGER fail_final_state BEFORE UPDATE OF state ON sessions
+                 BEGIN SELECT RAISE(ABORT, 'synthetic final state failure'); END;",
+            )
+            .unwrap();
+        assert!(
+            store
+                .finish_collection(session, std::slice::from_ref(&tail), Some(&coverage), false)
+                .is_err()
+        );
+        assert_eq!(store.history().unwrap()[0].1, "running");
+        assert_eq!(store.observations(session, "t0").unwrap().len(), 1);
+        assert!(store.end_metadata(session).unwrap().is_none());
+
+        store
+            .connection
+            .execute_batch("DROP TRIGGER fail_final_state")
+            .unwrap();
+        store
+            .finish_collection(session, &[tail], Some(&coverage), false)
+            .unwrap();
+        assert!(store.finish_collection(session, &[], None, true).is_err());
+        assert_eq!(store.history().unwrap()[0].1, "completed");
+        assert_eq!(store.observations(session, "t0").unwrap().len(), 2);
+        let mut export = Vec::new();
+        store.export_json(session, &mut export, false).unwrap();
+        diagnostic_model::recording::Recording::from_reader(export.as_slice()).unwrap();
+    }
+
     #[test]
     fn exports_redact_addresses_and_do_not_execute_csv_formulas() {
         let mut store = Store::memory().unwrap();
