@@ -43,6 +43,7 @@ $nd = Join-Path $env:LOCALAPPDATA 'NetworkDiagnosticDev\target\release\network-d
 # Use an actual returned session ID in the following commands:
 & $nd summary SESSION_ID
 & $nd export SESSION_ID --output "$env:TEMP\diagnostic-session.json" --format json
+& $nd export SESSION_ID --output "$env:TEMP\verified-session.json" --verify-replay
 & $nd replay --input "$env:TEMP\diagnostic-session.json"
 ```
 
@@ -91,6 +92,8 @@ Backup pruning is always explicit and idle, preserves recent healthy copies, and
 JSON export uses a consistent SQLite read snapshot and defaults to omitting raw target addresses, route/device/interface details and free-text observation reasons; it preserves session-local target IDs, path epochs, timing/quality, outcomes and native error codes. CSV exports generated IDs and typed values only, with empty missing values; it does not export arbitrary text cells. `--include-sensitive` applies only to JSON and explicitly includes local endpoint/route identities. Exports are fully written and synced to a temporary sibling before an atomic no-overwrite hard link publishes the destination. Failed writes remove the temporary file and never expose a partial destination. Filesystems without hard-link support explicitly reject this operation; automatic fallback is not implemented.
 
 Default JSON replaces the stored session ID with a file-local label and uses fixed values for unrecognized platform or version text. Clock anchors and timing remain present as evidence. Review the export before sharing.
+
+Use `--verify-replay` to validate a JSON file with the bounded replay loader before publishing it. The write stops at the replay byte limit, and the destination remains absent if the loader rejects the snapshot. The check establishes replay compatibility and internal consistency. See [replay limits](RECORDING_REPLAY.md#accepted-format-and-limits).
 
 `replay --input PATH` validates a bounded v1 JSON export and prints deterministic per-path raw/filtered statistics with replay provenance and independently checked end coverage. Legacy coverage stays unknown. This in-memory import does not add records to live history, modify input/runtime data or send probes. Redacted targets remain unknown. The report omits sensitive metadata/free text; parser errors do not echo imported values. Limits include 64 MiB, 345,600 observations, 65,536 events, 64 KiB/event, 32 nesting levels and 4,096 path groups. See the [recording format, limits and compatibility](RECORDING_REPLAY.md). Persistent library import, archives/checksummed manifests and anomaly/rule replay remain deferred. Default JSON export additionally removes capability reasons and substitutes generic markers for unknown event payloads.
 

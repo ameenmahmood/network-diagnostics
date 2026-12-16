@@ -1,5 +1,5 @@
 //! Local single-writer storage with transactional batches and explicit status.
-use diagnostic_model::recording::EndCoverage;
+use diagnostic_model::recording::{EndCoverage, MAX_RECORDING_BYTES, Recording, RecordingError};
 use diagnostic_model::{ClockAnchor, ProbeObservation, RouteInfo, SessionHeader};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
@@ -36,6 +36,8 @@ pub enum StorageError {
     Json(#[from] serde_json::Error),
     #[error("filesystem operation failed: {0}")]
     Io(#[from] std::io::Error),
+    #[error("export failed replay validation: {0}")]
+    ReplayValidation(#[from] RecordingError),
     #[error("{0}")]
     Invalid(String),
     #[error("storage validation did not establish readability: {0:?}")]
@@ -65,7 +67,30 @@ mod test_temp;
 
 pub enum FileFormat {
     Json,
+    VerifiedJson,
     Csv,
+}
+
+struct ExportByteLimit<'a> {
+    writer: &'a mut dyn Write,
+    remaining: usize,
+    exceeded: bool,
+}
+
+impl Write for ExportByteLimit<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if bytes.len() > self.remaining {
+            self.exceeded = true;
+            return Err(std::io::Error::other("replay byte limit exceeded"));
+        }
+        let written = self.writer.write(bytes)?;
+        self.remaining -= written;
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.writer.flush()
+    }
 }
 
 struct TemporaryExport(PathBuf);
@@ -552,7 +577,7 @@ impl Store {
     ) -> Result<()> {
         use std::{
             fs::OpenOptions,
-            io::BufWriter,
+            io::{BufWriter, Seek},
             sync::atomic::{AtomicU64, Ordering},
             time::{SystemTime, UNIX_EPOCH},
         };
@@ -575,7 +600,9 @@ impl Store {
             ".network-diagnostic-export-{stamp:x}-{:x}.tmp",
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
+        let verify_replay = matches!(format, FileFormat::VerifiedJson);
         let file = OpenOptions::new()
+            .read(verify_replay)
             .write(true)
             .create_new(true)
             .open(&temporary_path)?;
@@ -583,9 +610,26 @@ impl Store {
         let mut writer = BufWriter::new(file);
         match format {
             FileFormat::Json => self.export_json(session, &mut writer, include_sensitive)?,
+            FileFormat::VerifiedJson => {
+                let mut bounded = ExportByteLimit {
+                    writer: &mut writer,
+                    remaining: MAX_RECORDING_BYTES,
+                    exceeded: false,
+                };
+                let result = self.export_json(session, &mut bounded, include_sensitive);
+                if bounded.exceeded {
+                    return Err(RecordingError::TooLarge.into());
+                }
+                result?;
+            }
             FileFormat::Csv => self.export_csv(session, &mut writer)?,
         }
         writer.flush()?;
+        if verify_replay {
+            let file = writer.get_mut();
+            file.rewind()?;
+            Recording::from_reader(file)?;
+        }
         writer.get_ref().sync_all()?;
         drop(writer);
         std::fs::hard_link(&temporary.0, output)?;
@@ -931,6 +975,24 @@ mod tests {
             Err(StorageError::Invalid(_))
         ));
         assert!(store.observations(&h.session_id, "t0").unwrap().is_empty());
+    }
+
+    #[test]
+    fn verified_export_writer_refuses_the_first_byte_beyond_its_limit() {
+        let mut output = Vec::new();
+        {
+            let mut bounded = ExportByteLimit {
+                writer: &mut output,
+                remaining: 4,
+                exceeded: false,
+            };
+            bounded.write_all(b"12").unwrap();
+            bounded.write_all(b"34").unwrap();
+            assert!(!bounded.exceeded);
+            assert!(bounded.write_all(b"5").is_err());
+            assert!(bounded.exceeded);
+        }
+        assert_eq!(output, b"1234");
     }
 
     #[test]

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — verify JSON before publication
+
+- Add `export --verify-replay` for bounded JSON compatibility and consistency checks before publishing the file.
+
 ## Unreleased — session header privacy in default exports
 
 - Replace the stored session ID with a file-local label and mask unrecognized platform and collector-version text.

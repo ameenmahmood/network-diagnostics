@@ -66,6 +66,9 @@ enum Command {
         /// Deliberately include raw endpoint/route identities in JSON only.
         #[arg(long)]
         include_sensitive: bool,
+        /// Validate the JSON with the bounded replay loader before publishing it.
+        #[arg(long)]
+        verify_replay: bool,
     },
 }
 #[derive(Clone, Copy, ValueEnum)]
@@ -558,27 +561,39 @@ async fn run(cli: Cli) -> AppResult<()> {
             output,
             format,
             include_sensitive,
+            verify_replay,
         } => {
-            if include_sensitive && matches!(format, ExportFormat::Csv) {
-                return Err("CSV is always redacted; --include-sensitive applies to JSON".into());
-            }
+            let format = match (format, verify_replay, include_sensitive) {
+                (ExportFormat::Csv, true, _) => {
+                    return Err("--verify-replay requires JSON format".into());
+                }
+                (ExportFormat::Csv, false, true) => {
+                    return Err(
+                        "CSV is always redacted; --include-sensitive applies to JSON".into(),
+                    );
+                }
+                (ExportFormat::Csv, false, false) => diagnostic_storage::FileFormat::Csv,
+                (ExportFormat::Json, true, _) => diagnostic_storage::FileFormat::VerifiedJson,
+                (ExportFormat::Json, false, _) => diagnostic_storage::FileFormat::Json,
+            };
             let store = store()?;
             if !store.exists(&session)? {
                 return Err("session was not found".into());
             }
-            let format = match format {
-                ExportFormat::Json => diagnostic_storage::FileFormat::Json,
-                ExportFormat::Csv => diagnostic_storage::FileFormat::Csv,
-            };
             store.export_file(&session, &output, format, include_sensitive)?;
             println!(
-                "Saved {} export to {}. Review the file before sharing.",
+                "Saved {} export to {}.{} Review the file before sharing.",
                 if include_sensitive {
                     "sensitive"
                 } else {
                     "redacted"
                 },
-                output.display()
+                output.display(),
+                if verify_replay {
+                    " Replay validation passed."
+                } else {
+                    ""
+                },
             );
         }
     }

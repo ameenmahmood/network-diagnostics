@@ -708,6 +708,63 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
 }
 
 #[test]
+fn verified_export_publishes_only_after_bounded_replay_accepts_the_snapshot() {
+    let fixture = Fixture::new();
+    drop(fixture.store());
+    let runtime = fixture.root.join("active");
+    let data = runtime.join("NetworkDiagnostic/data");
+    fs::create_dir_all(&data).unwrap();
+    let database = data.join(DB);
+    fs::copy(fixture.root.join("synthetic.sqlite"), &database).unwrap();
+    let session = "synthetic-source";
+    let export = |output: &Path, more: &[&str]| {
+        cli(&runtime)
+            .args(["export", session, "--output"])
+            .arg(output)
+            .args(more)
+            .output()
+            .unwrap()
+    };
+    let baseline = fs::read(&database).unwrap();
+    let checked = fixture.root.join("verified.json");
+    let ordinary = fixture.root.join("ordinary.json");
+    let message = String::from_utf8(cli_ok(export(&checked, &["--verify-replay"]))).unwrap();
+    assert!(message.contains("Replay validation passed."));
+    cli_ok(export(&ordinary, &[]));
+    let checked_bytes = fs::read(&checked).unwrap();
+    assert_eq!(checked_bytes, fs::read(ordinary).unwrap());
+    cli_ok(fixture.run(&checked));
+    assert_eq!(fs::read(&database).unwrap(), baseline);
+
+    let store = Store::open(&database).unwrap();
+    store.event(session, 5_000_000_000, "skipped_range",
+        &json!({"target_id":"t0","first_sequence":4,"count":1,"reason":"session_end_collection_gap"}))
+        .unwrap();
+    drop(store);
+    let refused = fixture.root.join("refused.json");
+    let result = export(&refused, &["--verify-replay"]);
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    let error = String::from_utf8(result.stderr).unwrap();
+    assert!(error.contains("gap overlaps an observation"));
+    assert!(!refused.exists());
+    assert_eq!(fs::read(&checked).unwrap(), checked_bytes);
+    assert!(fs::read_dir(&fixture.root).unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".network-diagnostic-export-")
+    }));
+
+    let csv = fixture.root.join("refused.csv");
+    let result = export(&csv, &["--verify-replay", "--format", "csv"]);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("requires JSON"));
+    assert!(!csv.exists());
+}
+
+#[test]
 fn redacted_coverage_exports_keep_typed_evidence_and_refuse_corrupt_windows() {
     const CANARY: &str = "synthetic-private-coverage-text";
     let fixture = Fixture::new();
