@@ -43,6 +43,51 @@ fn policy() -> BackupPrunePolicy {
 const NOW: u64 = 100 * 86_400_000_000_000;
 
 #[test]
+fn low_space_refuses_final_evidence_but_allows_an_interrupted_marker() {
+    let fixture = Fixture::new();
+    let probe = fake(1024 * 1024 * 1024);
+    let mut store = Store::open_guarded(&fixture.path, 512, probe.clone()).unwrap();
+    let h = header();
+    let session = &h.session_id;
+    store.create_session(&h, 1).unwrap();
+    store.write_batch(session, &[observation()]).unwrap();
+    let tail = ProbeObservation {
+        sequence: 1,
+        scheduled_due_ns: 1_000_000_000,
+        dispatched_ns: Some(1_000_000_000),
+        completed_ns: 1_000_000_010,
+        ..observation()
+    };
+    let coverage = EndCoverage {
+        stop_reason: "user_stop".into(),
+        stop_horizon_ns: 2_000_000_000,
+        actual_end_ns: 2_000_000_001,
+        expected_slots_per_target: 2,
+        missing_due_slots: 0,
+        coverage_complete: true,
+    };
+    probe.0.store(0, Ordering::SeqCst);
+    assert!(matches!(
+        store.finish_collection(session, &[tail], Some(&coverage), false),
+        Err(StorageError::LowSpace {
+            available_bytes: 0,
+            ..
+        })
+    ));
+    assert_eq!(store.history().unwrap()[0].1, "running");
+    store.finish_collection(session, &[], None, true).unwrap();
+    drop(store);
+
+    let reader = Store::open_readonly(&fixture.path).unwrap();
+    assert_eq!(reader.history().unwrap()[0].1, "interrupted");
+    assert_eq!(reader.observations(session, "t0").unwrap().len(), 1);
+    assert!(reader.recorded_end_coverage(session).unwrap().is_none());
+    let mut export = Vec::new();
+    reader.export_json(session, &mut export, false).unwrap();
+    diagnostic_model::recording::Recording::from_reader(export.as_slice()).unwrap();
+}
+
+#[test]
 fn low_or_unknown_space_pauses_new_data_but_preserves_reads_and_recovery() {
     let f = Fixture::new();
     let probe = fake(1024 * 1024 * 1024);

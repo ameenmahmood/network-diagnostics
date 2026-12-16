@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — finalization under storage pressure
+
+- Verify that a synthetic low-space refusal preserves committed rows and permits an interrupted marker, and that a SQLite page-cap failure cannot publish a partial final transaction.
+
 ## Unreleased — recording finalization recovery evidence
 
 - Exercise process termination before and after the terminal transaction in the isolated synthetic storage suite and verify that both recovered recordings pass strict replay.
