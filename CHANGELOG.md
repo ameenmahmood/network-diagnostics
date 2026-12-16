@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — replay scheduler gap evidence
+
+- Report counts by recorded gap reason and the scheduled bounds of each target's longest explicit gap range.
+
 ## Unreleased — recorded route evidence
 
 - Report each observed target and route epoch's recorded availability and relative time of its first route report, while omitting route identities.

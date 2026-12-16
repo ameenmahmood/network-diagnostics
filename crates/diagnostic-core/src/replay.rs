@@ -5,7 +5,7 @@ use crate::{
 };
 use diagnostic_model::{
     Outcome, ProbeObservation, Provenance, SendState,
-    recording::{ClockEvidence, RecordedState, Recording, RouteEvidence},
+    recording::{ClockEvidence, Gap, GapReason, RecordedState, Recording, RouteEvidence},
 };
 use serde::Serialize;
 use std::cmp::Ordering;
@@ -63,8 +63,25 @@ pub struct TargetCoverage {
     pub recorded_observations: usize,
     pub api_submitted_observations: usize,
     pub explicit_gap_slots: u64,
+    pub gap_evidence: Option<GapEvidence>,
     pub timed_echo_invocations: usize,
     pub dispatch_lateness_p95_ms: Option<f64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct GapEvidence {
+    pub collector_wake_gap_slots: u64,
+    pub route_lookup_pending_slots: u64,
+    pub session_end_collection_gap_slots: u64,
+    pub longest_range: RecordedGapRange,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RecordedGapRange {
+    pub reason: GapReason,
+    pub slots: u64,
+    pub first_scheduled_due_ns: u64,
+    pub last_scheduled_due_ns: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -122,6 +139,34 @@ pub enum Coverage {
         missing_due_slots: u64,
         complete_within_window: bool,
     },
+}
+
+fn summarize_gaps(gaps: &[Gap], interval_ns: u64) -> Option<GapEvidence> {
+    let mut longest = gaps.first()?;
+    let mut collector_wake_gap_slots = 0;
+    let mut route_lookup_pending_slots = 0;
+    let mut session_end_collection_gap_slots = 0;
+    for gap in gaps {
+        match gap.reason {
+            GapReason::CollectorWakeGap => collector_wake_gap_slots += gap.count,
+            GapReason::RouteLookupPending => route_lookup_pending_slots += gap.count,
+            GapReason::SessionEndCollectionGap => session_end_collection_gap_slots += gap.count,
+        }
+        if gap.count > longest.count {
+            longest = gap;
+        }
+    }
+    Some(GapEvidence {
+        collector_wake_gap_slots,
+        route_lookup_pending_slots,
+        session_end_collection_gap_slots,
+        longest_range: RecordedGapRange {
+            reason: longest.reason,
+            slots: longest.count,
+            first_scheduled_due_ns: longest.first_sequence * interval_ns,
+            last_scheduled_due_ns: (longest.first_sequence + longest.count - 1) * interval_ns,
+        },
+    })
 }
 
 fn eligible_invocation(observation: &ProbeObservation) -> Option<(bool, u64)> {
@@ -283,6 +328,12 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
         .iter()
         .map(|(target_id, target_observations, target_gaps)| {
             let timing = crate::statistics::dispatch_timing(target_observations);
+            let gap_evidence = summarize_gaps(target_gaps, config.interval_ms * 1_000_000);
+            let explicit_gap_slots = gap_evidence.as_ref().map_or(0, |evidence| {
+                evidence.collector_wake_gap_slots
+                    + evidence.route_lookup_pending_slots
+                    + evidence.session_end_collection_gap_slots
+            });
             TargetCoverage {
                 target_id: target_id.clone(),
                 expected_due_slots,
@@ -291,7 +342,8 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
                     .iter()
                     .filter(|item| item.send_state == SendState::ApiSubmitted)
                     .count(),
-                explicit_gap_slots: target_gaps.iter().map(|gap| gap.count).sum(),
+                explicit_gap_slots,
+                gap_evidence,
                 timed_echo_invocations: timing.timed_echo_invocations,
                 dispatch_lateness_p95_ms: timing.dispatch_lateness_p95_ms,
             }
