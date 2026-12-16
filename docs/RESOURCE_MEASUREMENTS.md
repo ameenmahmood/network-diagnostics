@@ -60,6 +60,18 @@ Two portable tests verify exact-limit acceptance, expected raw/filtered counts/m
 
 The full v2 release run used CLI SHA256 `f9950f74a598593a4f238d9a87ddb977e3e7c68e973f98228fe249872c0a5dd1` and fixture SHA256 `9d947188309d5cfde4a14df0dbe4d9d216ed99b7742b94dd40f6c8a5abdb145b`, with UTC anchors 2026-12-06 21:59:13–21:59:21. All 38 contracts passed with no counter errors; input hashes matched and boundary/dense replay runtime directories stayed absent. The dense JSON is 10,531,428 bytes. Over three fresh CLI processes it took 80–95 ms wall and 62.5 ms reported CPU, with maximum observed OS peak working set 23.19 MiB, peak commit 25.98 MiB and maximum sampled private bytes 24.15 MiB (8–9 samples/process). Artifacts total 391,165,458 bytes. Sampling, counter precision, warm-cache/order and observer limitations above apply; this is not a general memory or speed guarantee.
 
+## Borrowed replay event payloads
+
+Two release runs per build and input used baseline, candidate, candidate, baseline order with the existing 10 ms process sampler. All three inputs shared 16,384 observations and 65,536 events. The extended event input replaced generic markers with valid notifications carrying a 128-byte synthetic label. The boundary input reached exactly 64 MiB with trailing JSON whitespace. All twelve reports were byte-identical. Input hashes and the absent runtime directory were preserved.
+
+| Synthetic input | Bytes | Peak commit MiB, baseline / candidate | Sampled private MiB, baseline / candidate |
+| --- | ---: | --- | --- |
+| Dense | 10,531,428 | 25.91–25.98 / 25.87–25.90 | 23.37–23.64 / 22.52–22.55 |
+| Extended event text | 18,395,108 | 49.95–49.96 / 49.95–49.98 | 41.21–49.94 / 38.59–38.61 |
+| Exact input boundary | 67,108,864 | 98.04 / 98.04–98.05 | 72.77–98.03 / 97.99–98.04 |
+
+Borrowing removes individual raw payload copies and retains the input buffer through validation. Sampled private memory fell for the first two inputs. Peak commit was close across builds, and the padded input varied across samples. A general peak memory or CPU improvement remains unverified. [Serde JSON borrowed raw values](https://docs.rs/serde_json/latest/serde_json/value/struct.RawValue.html).
+
 ## Buffered replay output comparison
 
 On 2026-12-14 the dense fixture was replayed by two isolated release CLI binaries, with four fresh processes per binary in baseline, buffered, buffered, baseline, buffered, baseline, baseline, buffered order. Both builds included per-group observation windows. All eight runs produced the same 5,040,470 report bytes, passed the 4,096-group and 65,536-event checks, preserved the input hash and left the runtime directory absent. A separate run with a closed output pipe reported an I/O error and exited with status 1.

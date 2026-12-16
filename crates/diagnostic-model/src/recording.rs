@@ -80,14 +80,14 @@ struct Header {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct WireRecording {
+struct WireRecording<'input> {
     redacted: bool,
     state: RecordedState,
     header: Header,
     #[serde(deserialize_with = "observations")]
     observations: Vec<ProbeObservation>,
-    #[serde(deserialize_with = "events")]
-    events: Vec<events::Event>,
+    #[serde(borrow, deserialize_with = "events")]
+    events: Vec<events::Event<'input>>,
 }
 
 /// Construction is private so consumers cannot bypass cross-record validation.
@@ -163,12 +163,11 @@ impl Recording {
     fn read_bounded(reader: impl Read, limit: usize) -> Result<Self> {
         let bytes = read_input(reader, limit)?;
         preflight(&bytes)?;
-        let wire: WireRecording =
+        let wire: WireRecording<'_> =
             serde_json::from_slice(&bytes).map_err(|error| RecordingError::Json {
                 line: error.line(),
                 column: error.column(),
             })?;
-        drop(bytes);
         let header = &wire.header;
         require(
             header.schema_version == SCHEMA_VERSION,
@@ -277,7 +276,7 @@ impl Recording {
         &self.route_evidence
     }
 
-    fn validate(&mut self, events: Vec<events::Event>) -> Result<()> {
+    fn validate(&mut self, events: Vec<events::Event<'_>>) -> Result<()> {
         let interval = self.config.interval_ms * 1_000_000;
         let duration = self.config.duration_seconds * 1_000_000_000;
         for observation in &self.observations {
@@ -629,6 +628,8 @@ fn observations<'de, D: Deserializer<'de>>(
 ) -> std::result::Result<Vec<ProbeObservation>, D::Error> {
     bounded::<_, _, MAX_OBSERVATIONS>(d)
 }
-fn events<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Vec<events::Event>, D::Error> {
+fn events<'de: 'input, 'input, D: Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Vec<events::Event<'input>>, D::Error> {
     bounded::<_, _, MAX_EVENTS>(d)
 }
