@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Check stored and replayed coverage on Windows loopback
+
+Branch `codex/verify-native-session-snapshots` checks one completed localhost recording through `storage check-session`, verified redacted export and replay. The opt-in Windows test compares both record counts and the reconciled coverage window, tests refusal to replace the export and checks that the source database bytes stay the same.
+
+Local Windows verification passed 138 ordinary Rust tests, the three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. The preceding [shutdown PR #73](https://github.com/ameenmahmood/network-diagnostics/pull/73) was pushed at `c7cd095ac14bc721846b87233673057edb764738`. This evidence covers localhost collection and storage. External route and fault tests remain open.
+
 ## Save ready probe results during shutdown
 
 Branch `codex/drain-ready-probes-during-stop` closes echo admission and drains workers through the completion loop. A synthetic test reproduced a delayed ready reply under the previous blocking barrier. It now observes the reply reach the writer before releasing the second admitted worker, then checks both saved replies and complete terminal coverage through strict replay. See [stop and ownership](docs/ROUTE_SHUTDOWN.md#stop-and-ownership-contract).

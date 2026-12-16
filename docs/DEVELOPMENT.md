@@ -99,6 +99,8 @@ Use `--verify-replay` to validate a JSON file with the bounded replay loader bef
 
 Internal 0.1.5 adds [structured read-only checks](STORAGE_CHECKS.md). `storage check` prints JSON and exits nonzero unless basic readability is established; it does not create a missing runtime, recover or migrate. Backup entries expose typed inspection reasons, and listing is independent of main-file health. Pruning refuses any unsuccessful main preflight. Five-second/callback and 512 MiB inspection limits can leave valid larger data inconclusive; ordinary read-only WAL coordination can create auxiliary files.
 
+The Windows localhost lifecycle check compares `storage check-session` with replay of a verified redacted export from the same recording. It checks both record counts and terminal scheduler coverage, refusal to replace the existing export, and identical main database bytes before and after the read-only commands.
+
 ## Measurement limitations and remaining work
 
 The explicit [synthetic resource harness](RESOURCE_MEASUREMENTS.md) uses the existing release CLI plus a capped Store/export fixture example and Windows query-only child counters. Generated data/reports stay outside OneDrive/Git. Its small contract tests run in CI; the full size series is opt-in and does not establish monitoring/game/soak overhead.
