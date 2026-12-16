@@ -164,6 +164,32 @@ fn fixture_child_entry() {
             );
             store.write_batch(SESSION, &rows(4, 256)).unwrap();
         }
+        "finalize-before" | "finalize-after" => {
+            if case == "finalize-before" {
+                hook(
+                    &mut store,
+                    &root,
+                    "sessions",
+                    Action::SQLITE_UPDATE,
+                    1,
+                    "final_state_uncommitted",
+                );
+            }
+            let coverage = EndCoverage {
+                stop_reason: "user_stop".into(),
+                stop_horizon_ns: 6_000_000_000,
+                actual_end_ns: 6_000_000_001,
+                expected_slots_per_target: 6,
+                missing_due_slots: 0,
+                coverage_complete: true,
+            };
+            store
+                .finish_collection(SESSION, &rows(4, 2), Some(&coverage), false)
+                .unwrap();
+            if case == "finalize-after" {
+                pause(&root, "final_state_committed");
+            }
+        }
         "retention" => {
             for chunk in rows(4, 596).chunks(256) {
                 store.write_batch(SESSION, chunk).unwrap();
@@ -449,6 +475,43 @@ fn process_termination_preserves_committed_wal_and_rolls_back_partial_store_batc
         );
     }
 }
+#[test]
+fn terminated_finalization_recovers_the_whole_terminal_transaction_or_none_of_it() {
+    for (case, stage, row_count, state, recovered) in [
+        (
+            "finalize-before",
+            "final_state_uncommitted",
+            4,
+            "running",
+            1,
+        ),
+        ("finalize-after", "final_state_committed", 6, "completed", 0),
+    ] {
+        let fixture = Fixture::new();
+        terminate_at(&fixture, case, stage);
+        let reader = Store::open_readonly(&fixture.path).unwrap();
+        integrity(&reader);
+        assert_eq!(reader.history().unwrap()[0].1, state);
+        assert_eq!(reader.observations(SESSION, "t0").unwrap().len(), row_count);
+        assert_eq!(
+            reader
+                .recorded_end_coverage(SESSION)
+                .unwrap()
+                .map(|coverage| coverage.expected_slots_per_target),
+            (recovered == 0).then_some(6),
+        );
+        drop(reader);
+
+        let store = Store::open(&fixture.path).unwrap();
+        assert_eq!(store.recover_interrupted().unwrap(), recovered);
+        assert_eq!(store.recover_interrupted().unwrap(), 0);
+        let state_after_recovery = if recovered == 1 { "interrupted" } else { state };
+        assert_eq!(store.history().unwrap()[0].1, state_after_recovery);
+        let export = redacted_restore_export(&store);
+        diagnostic_model::recording::Recording::from_reader(export.as_slice()).unwrap();
+    }
+}
+
 #[test]
 fn interrupted_retention_rolls_back_current_step_and_resumes_prior_purging() {
     let fixture = Fixture::new();

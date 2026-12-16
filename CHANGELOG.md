@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — recording finalization recovery evidence
+
+- Exercise process termination before and after the terminal transaction in the isolated synthetic storage suite and verify that both recovered recordings pass strict replay.
+
 ## Unreleased — atomic recording finalization
 
 - Save the final observation batch, session-end coverage and terminal state together so a failed commit leaves the prior recording intact.

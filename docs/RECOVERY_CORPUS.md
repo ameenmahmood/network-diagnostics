@@ -26,16 +26,20 @@ Added 2026-12-05 within Phase 1. This milestone adds regression evidence to inte
 
 ## Storage termination boundaries
 
-The ordinary storage suite launches its own current test binary four times. An internal ignored fixture entry is selected explicitly by each parent. Parents retain the returned child handle, wait for a bounded file handshake, terminate only that child, wait for exit, and then reopen the synthetic database. Test-only SQLite update hooks pause actual `Store` operations inside transactions; callbacks perform no queries or modifications on the originating SQLite connection. Hook invocation does not prove the corresponding row has already changed, so the tests assert the transaction outcome rather than a physical write position. [SQLite update-hook contract](https://sqlite.org/c3ref/update_hook.html).
+The ordinary storage suite launches its own current test binary at six boundaries. An internal ignored fixture entry is selected explicitly by each parent. Parents retain the returned child handle, wait for a bounded file handshake, terminate only that child, wait for exit, and then reopen the synthetic database. Test-only SQLite update hooks pause actual `Store` operations inside transactions; callbacks perform no queries or modifications on the originating SQLite connection. Hook invocation does not prove the corresponding row has already changed, so the tests assert the transaction outcome rather than a physical write position. [SQLite update-hook contract](https://sqlite.org/c3ref/update_hook.html).
 
 | Boundary | Reopen assertions |
 | --- | --- |
 | Four-row batch committed, connection remains open with WAL | Four rows survive; read-only access keeps the recorded Running state; explicit recovery marks it Interrupted exactly once |
 | 128th observation-insert callback in the next 256-row batch | Only the previous four committed rows survive; the unfinished batch is absent |
+| Session-state update callback during finalization | Four earlier observations survive, the final two rows and end coverage are absent, and explicit recovery marks the session interrupted |
+| Finalization returned with the writer still open | All six rows and the coverage window survive together, and recovery leaves the session completed |
 | 128th deletion callback in a second retention step | The first committed 256-row cleanup survives; the current step rolls back, leaving 344 rows in a protected purging session; bounded maintenance resumes and preserves a recent session |
 | Policy-row insertion callback during v1→v2 migration | Old schema/data remain readable, the partial policy table is absent and the already published consistent safety copy opens independently; a later migration succeeds |
 
 Reopened fixtures also pass SQLite integrity and foreign-key checks. Five separate closed-file cases cover non-SQLite bytes, an empty file, a truncated header, a damaged signature and a newer schema. The newer-schema case changes the documented big-endian user-version header field in a closed synthetic copy. Each case first establishes that the two valid legacy copies would otherwise permit one prune deletion. After damage, read-only opening/pruning refuses and the main bytes and both recovery copies remain unchanged. These are chosen corruption cases, not a general salvage/restore implementation. [SQLite database header](https://sqlite.org/fileformat.html#the_database_header).
+
+Both finalization cases also produce a redacted export that passes strict replay after reopening and recovery.
 
 The handshake budget is 20 seconds, with a test-child orphan watchdog at 30 seconds. Cleanup first drains the owned child; directory removal verifies the canonical target is under the canonical OS temporary root with the fixture prefix. The helper environment variables are used only in a test binary. No product diagnostic process, real session, user backup, network target or OS configuration participates.
 

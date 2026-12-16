@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Recording finalization recovery evidence
+
+Branch `codex/test-terminal-coverage-recovery` adds two termination boundaries using the owned synthetic child fixture. A stop at the uncommitted state update preserves the first batch and leaves coverage unknown after recovery. A stop after finalization preserves all observations and the completed window. Both redacted exports pass strict replay. See [storage termination boundaries](docs/RECOVERY_CORPUS.md#storage-termination-boundaries).
+
+The focused recovery test, 124 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy and formatting passed. The tests build on [atomic finalization PR #54](https://github.com/ameenmahmood/network-diagnostics/pull/54) at `00e0b2a7fc978bb463cd9e19df20022fa9f71180`. The fixtures exercise process termination and do not simulate device power loss. Next, check the terminal fallback when the free-space guard refuses the last batch.
+
 ## Atomic recording finalization
 
 Branch `codex/commit-terminal-coverage-atomically` commits the final observation batch, available session-end coverage and terminal state together. A synthetic SQLite state-update failure rolls back the last batch and end record while preserving an earlier batch. A retry produces a strict-replayable export. The test also checks that interruption recovery cannot overwrite a committed completion. See [storage policy](docs/STORAGE.md#implemented-phase-1-policy).
