@@ -27,6 +27,7 @@ pub use validation::{CheckReason, CheckStatus, ValidationReport, check_database}
 pub const DATABASE_SCHEMA_VERSION: u32 = 2;
 const MAX_EVENT_KIND_BYTES: usize = 64;
 const MAX_OBSERVATION_BYTES: usize = 4096;
+const MAX_SESSION_HEADER_BYTES: usize = 4096;
 const OBSERVATION_READ_COLUMNS: &str = "CASE WHEN octet_length(json) <= ?1 THEN json END, target_id, segment, epoch, sequence, completed_ns";
 const BASE_SCHEMA:&str="CREATE TABLE sessions(id TEXT PRIMARY KEY, created_ns INTEGER NOT NULL, state TEXT NOT NULL, header TEXT NOT NULL);
 CREATE TABLE observations(session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, target_id TEXT NOT NULL, segment INTEGER NOT NULL, epoch INTEGER NOT NULL, sequence INTEGER NOT NULL, completed_ns INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(session_id,target_id,segment,sequence));
@@ -252,13 +253,15 @@ impl Store {
             .config
             .validate()
             .map_err(|e| StorageError::Invalid(e.to_string()))?;
+        let json = serde_json::to_string(header)?;
+        if json.len() > MAX_SESSION_HEADER_BYTES {
+            return Err(StorageError::Invalid(
+                "session header exceeds size limit".into(),
+            ));
+        }
         self.connection.execute(
             "INSERT INTO sessions VALUES(?1,?2,'running',?3)",
-            params![
-                header.session_id,
-                sql_integer(utc_ns)?,
-                serde_json::to_string(header)?
-            ],
+            params![header.session_id, sql_integer(utc_ns)?, json],
         )?;
         Ok(())
     }
@@ -455,22 +458,28 @@ impl Store {
         Ok(result)
     }
     pub fn header(&self, session: &str) -> Result<SessionHeader> {
-        let state: String = self.connection.query_row(
-            "SELECT state FROM sessions WHERE id=?1",
-            [session],
-            |row| row.get(0),
+        let (state, json): (String, Option<String>) = self.connection.query_row(
+            "SELECT state,
+                    CASE WHEN state <> 'purging' AND octet_length(header) <= ?2 THEN header END
+             FROM sessions WHERE id=?1",
+            params![session, MAX_SESSION_HEADER_BYTES as i64],
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
         if state == "purging" {
             return Err(StorageError::Invalid(
                 "session has expired and retention cleanup is in progress".into(),
             ));
         }
-        let json: String = self.connection.query_row(
-            "SELECT header FROM sessions WHERE id=?1",
-            [session],
-            |row| row.get(0),
-        )?;
-        Ok(serde_json::from_str(&json)?)
+        let json =
+            json.ok_or_else(|| StorageError::Invalid("session header exceeds size limit".into()))?;
+        let header: SessionHeader = serde_json::from_str(&json)
+            .map_err(|_| StorageError::Invalid("invalid stored session header".into()))?;
+        if header.session_id != session {
+            return Err(StorageError::Invalid(
+                "stored session header contradicts its index".into(),
+            ));
+        }
+        Ok(header)
     }
     pub fn end_metadata(&self, session: &str) -> Result<Option<serde_json::Value>> {
         let value:Option<String>=self.connection.query_row("SELECT json FROM events WHERE session_id=?1 AND kind='session_end' ORDER BY id DESC LIMIT 1",[session],|row|row.get(0)).optional()?;
@@ -1016,6 +1025,47 @@ mod tests {
             Err(StorageError::Invalid(_))
         ));
         assert!(store.observations(&h.session_id, "t0").unwrap().is_empty());
+    }
+
+    #[test]
+    fn session_header_checks_size_shape_and_identity_before_use() {
+        let store = Store::memory().unwrap();
+        let h = header();
+        let session = &h.session_id;
+        store.create_session(&h, 1).unwrap();
+        let mut exact = serde_json::to_string(&h).unwrap();
+        exact.push_str(&" ".repeat(MAX_SESSION_HEADER_BYTES - exact.len()));
+        store
+            .connection
+            .execute("UPDATE sessions SET header=?1", [&exact])
+            .unwrap();
+        assert_eq!(store.header(session).unwrap().session_id, *session);
+
+        let mut wrong_id = h.clone();
+        wrong_id.session_id = "private-test-canary".into();
+        for (payload, expected) in [
+            (format!("{exact} "), "session header exceeds size limit"),
+            (
+                r#"{"private-test-canary":false}"#.into(),
+                "invalid stored session header",
+            ),
+            (
+                serde_json::to_string(&wrong_id).unwrap(),
+                "stored session header contradicts its index",
+            ),
+        ] {
+            store
+                .connection
+                .execute("UPDATE sessions SET header=?1", [&payload])
+                .unwrap();
+            assert_eq!(store.header(session).unwrap_err().to_string(), expected);
+        }
+
+        let mut too_large = h;
+        too_large.session_id = "too-large".into();
+        too_large.collector_version = "x".repeat(MAX_SESSION_HEADER_BYTES);
+        assert!(store.create_session(&too_large, 2).is_err());
+        assert!(!store.exists(&too_large.session_id).unwrap());
     }
 
     #[test]

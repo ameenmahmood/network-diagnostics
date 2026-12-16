@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — validate stored session headers
+
+- Bound stored header text and reject headers whose session ID contradicts the selected session.
+
 ## Unreleased — validate stored observation rows
 
 - Bound stored observation reads and require the payload to agree with its indexed target, time and sequence fields in summaries and exports.

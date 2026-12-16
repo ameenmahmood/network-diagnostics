@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Validate stored session headers
+
+Branch `codex/bound-session-header-reads` reads session state and a bounded header in one query. It refuses mismatched IDs and malformed or oversized headers before the metadata is used. Tests exercise the exact 4 KiB boundary, excess bytes, a private canary and a mismatched ID. See [export and replay limits](docs/RECORDING_REPLAY.md#accepted-format-and-limits).
+
+Local Windows verification passed 136 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. A release CLI check wrote and replayed a verified 37,643,481-byte redacted export and refused the oversized sensitive path with no output or temporary file. The copied synthetic database hash matched. The parent [observation validation PR #68](https://github.com/ameenmahmood/network-diagnostics/pull/68) was pushed at `e597a73869899dee6489123f1dae5b35750f879a`. Authenticity and real storage failures remain open.
+
 ## Validate stored observation rows before reporting
 
 Branch `codex/validate-stored-observation-rows` bounds stored observation text at 4 KiB per row and checks that JSON agrees with the indexed target, segment, epoch, sequence and completion time. The three readers share a fixed-error decoder. Synthetic tests cover the exact boundary, a malformed payload and a contradictory target reference. See [export and replay limits](docs/RECORDING_REPLAY.md#accepted-format-and-limits).
