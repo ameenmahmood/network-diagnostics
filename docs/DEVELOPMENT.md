@@ -64,6 +64,8 @@ The local summary and replay use the same spike analysis. Each group shows eligi
 
 The baseline evaluation count gives the number of replies tested against an established threshold, including those without a crossing.
 
+Target timing includes a count of echo API invocations at least 100 ms after their due times and the subset without a recorded impairment flag. The count is shown when the target has usable invocation timing.
+
 Runtime DB: `%LOCALAPPDATA%\NetworkDiagnostic\data\sessions.sqlite`. An exclusive OS file lock prevents concurrent monitor/configuration/maintenance writers from recovering each other's sessions. Local access uses inherited user-local filesystem permissions, not app-provided encryption. Abandoned Running sessions become Interrupted on the next monitor or maintenance/configuration start under that lock. History/summary/export/status open read-only and do not migrate/recover; summaries/exports use consistent read snapshots.
 
 Defaults: seven-day retention and 512 MiB storage budget. Configure 1–365 days and 16–8192 MiB; settings persist and apply at idle maintenance/startup. One startup step removes at most 256 expired observation/event rows and requests at most 64 reclaimed pages. `purging` sessions resume after restart and cannot be exported as intact. Use additional bounded idle steps when needed:

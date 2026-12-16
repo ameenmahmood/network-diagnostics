@@ -378,6 +378,13 @@ fn summary(store: &Store, session: &str) -> AppResult<()> {
             "{id} scheduler dispatch lateness p95={p95} (timed echo API invocations={})",
             timing.timed_echo_invocations
         );
+        if let Some(late) = timing.late_dispatches {
+            let threshold_ms = diagnostic_core::scheduler::SCHEDULING_LAG_THRESHOLD_NS / 1_000_000;
+            println!(
+                "  echo invocations at least {threshold_ms} ms late: {} ({} without a recorded impairment flag)",
+                late.invocations, late.without_recorded_impairment_flag
+            );
+        }
         let mut groups = std::collections::BTreeMap::<(u64, u64), Vec<_>>::new();
         for item in items {
             groups
