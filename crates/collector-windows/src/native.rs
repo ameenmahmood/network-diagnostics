@@ -440,18 +440,7 @@ pub fn probe_with_gate(
     };
     let pending = pending_request(count, code);
     if count == 0 && !pending {
-        let mut result = classify_status(
-            code,
-            if code >= 11000 {
-                SendState::ApiSubmitted
-            } else {
-                SendState::SubmissionFailed
-            },
-        );
-        if code == 0 {
-            result.outcome = Outcome::LocalError;
-        }
-        return Ok(result.at(api_invoked_at));
+        return Ok(classify_zero_replies(code).at(api_invoked_at));
     }
     if pending {
         let Some(event_handle) = event.as_ref() else {
@@ -533,6 +522,17 @@ fn classify_status(code: u32, send_state: SendState) -> ProbeReply {
     }
 }
 
+fn classify_zero_replies(code: u32) -> ProbeReply {
+    let mut result = classify_status(code, SendState::SubmissionFailed);
+    // A zero reply count can carry a documented timeout or reachability result.
+    // Other errors, including IP_BUF_TOO_SMALL, do not establish API submission.
+    match result.outcome {
+        Outcome::Timeout | Outcome::Unreachable => result.send_state = SendState::ApiSubmitted,
+        _ => result.outcome = Outcome::LocalError,
+    }
+    result
+}
+
 fn cancelled() -> ProbeReply {
     ProbeReply {
         outcome: Outcome::Cancelled,
@@ -598,6 +598,30 @@ mod tests {
             Outcome::Timeout
         );
     }
+    #[test]
+    fn zero_replies_preserve_call_timing_and_distinguish_local_errors() {
+        let invoked_at = std::time::Instant::now();
+        for code in [NO_ERROR, ERROR_ACCESS_DENIED, IP_BUF_TOO_SMALL, u32::MAX] {
+            let result = classify_zero_replies(code).at(invoked_at);
+            assert_eq!(result.outcome, Outcome::LocalError);
+            assert_eq!(result.send_state, SendState::SubmissionFailed);
+            assert_eq!(result.code, (code != 0).then_some(code));
+            assert_eq!(result.api_invoked_at, Some(invoked_at));
+            assert_eq!(result.rtt_ms, None);
+        }
+        for (code, outcome) in [
+            (IP_REQ_TIMED_OUT, Outcome::Timeout),
+            (IP_DEST_HOST_UNREACHABLE, Outcome::Unreachable),
+        ] {
+            let result = classify_zero_replies(code).at(invoked_at);
+            assert_eq!(result.outcome, outcome);
+            assert_eq!(result.send_state, SendState::ApiSubmitted);
+            assert_eq!(result.code, Some(code));
+            assert_eq!(result.api_invoked_at, Some(invoked_at));
+            assert_eq!(result.rtt_ms, None);
+        }
+    }
+
     #[test]
     #[ignore = "native loopback only; run explicitly, no third-party traffic"]
     fn native_loopback_ipv4_and_ipv6() {

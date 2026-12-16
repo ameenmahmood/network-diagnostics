@@ -270,10 +270,12 @@ async fn stop_before_submission_and_full_queue_drain_owned_workers() {
     }
 }
 
-struct Denied;
+struct Denied {
+    at_echo: bool,
+}
 impl ProbeBackend for Denied {
     fn route(&self, target: std::net::IpAddr) -> Result<RouteInfo, collector_windows::NativeError> {
-        if target == "192.0.2.1".parse::<std::net::IpAddr>().unwrap() {
+        if !self.at_echo && target == "192.0.2.1".parse::<std::net::IpAddr>().unwrap() {
             Err(collector_windows::NativeError {
                 operation: "synthetic_policy_denial",
                 code: 5,
@@ -285,13 +287,23 @@ impl ProbeBackend for Denied {
     }
     fn probe(
         &self,
-        _: std::net::IpAddr,
+        target: std::net::IpAddr,
         _: &RouteInfo,
         _: u32,
         gate: &LaunchGate,
         deadline: Instant,
     ) -> Result<collector_windows::ProbeReply, collector_windows::NativeError> {
-        Ok(reply(gate, deadline, Duration::ZERO))
+        let mut result = reply(gate, deadline, Duration::ZERO);
+        if self.at_echo
+            && target == "192.0.2.1".parse::<std::net::IpAddr>().unwrap()
+            && result.api_invoked_at.is_some()
+        {
+            result.outcome = Outcome::LocalError;
+            result.rtt_ms = None;
+            result.code = Some(5);
+            result.send_state = SendState::SubmissionFailed;
+        }
+        Ok(result)
     }
 }
 
@@ -514,37 +526,43 @@ async fn exceptional_failure_preserves_known_submission_and_drains_other_request
     assert_replay(&config(5), &saved, "interrupted");
 }
 #[tokio::test]
-async fn denied_destination_stays_unavailable_while_other_target_continues() {
-    let (sender, receiver) = sync_channel(4096);
-    collect_until(
-        &config(2),
-        &sender,
-        Arc::new(Denied),
-        std::future::pending(),
-    )
-    .await
-    .unwrap();
-    drop(sender);
-    let saved = messages(receiver);
-    let samples = samples(&saved);
-    assert_eq!(
-        samples
-            .iter()
-            .filter(|v| v.target_id == "t0"
-                && v.outcome == Outcome::TargetUnavailable
-                && v.native_error == Some(5)
-                && v.dispatched_ns.is_none())
-            .count(),
-        2
-    );
-    assert_eq!(
-        samples
-            .iter()
-            .filter(|v| v.target_id == "t1" && v.outcome == Outcome::Reply)
-            .count(),
-        2
-    );
-    assert_replay(&config(2), &saved, "completed");
+async fn route_and_echo_denials_keep_distinct_evidence_while_the_other_target_continues() {
+    for (at_echo, outcome, state) in [
+        (false, Outcome::TargetUnavailable, SendState::NotAttempted),
+        (true, Outcome::LocalError, SendState::SubmissionFailed),
+    ] {
+        let (sender, receiver) = sync_channel(4096);
+        collect_until(
+            &config(2),
+            &sender,
+            Arc::new(Denied { at_echo }),
+            std::future::pending(),
+        )
+        .await
+        .unwrap();
+        drop(sender);
+        let saved = messages(receiver);
+        let samples = samples(&saved);
+        assert_eq!(
+            samples
+                .iter()
+                .filter(|v| v.target_id == "t0"
+                    && v.outcome == outcome
+                    && v.send_state == state
+                    && v.native_error == Some(5)
+                    && v.dispatched_ns.is_some() == at_echo)
+                .count(),
+            2
+        );
+        assert_eq!(
+            samples
+                .iter()
+                .filter(|v| v.target_id == "t1" && v.outcome == Outcome::Reply)
+                .count(),
+            2
+        );
+        assert_replay(&config(2), &saved, "completed");
+    }
 }
 
 // A test-only in-memory JSON export assembles actual coordinator messages. It
