@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — typed coverage in default exports
+
+- Export only the structured coverage and storage policy fields. Refuse publication when a stored gap or end window cannot be safely represented.
+
 ## Unreleased — event text in default exports
 
 - Project clock, capability, route notification and anomaly events into fixed shareable fields and remove unexpected text.

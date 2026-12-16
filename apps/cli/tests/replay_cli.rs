@@ -697,6 +697,86 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
 }
 
 #[test]
+fn redacted_coverage_exports_keep_typed_evidence_and_refuse_corrupt_windows() {
+    const CANARY: &str = "synthetic-private-coverage-text";
+    let fixture = Fixture::new();
+    let mut store = fixture.store();
+    let mut header = store.header("synthetic-source").unwrap();
+    header.session_id = "synthetic-legacy-coverage".into();
+    let session = &header.session_id;
+    store.create_session(&header, 2).unwrap();
+    let observations = store.observations("synthetic-source", "t0").unwrap();
+    store.write_batch(session, &observations[..4]).unwrap();
+    store
+        .event(
+            session,
+            0,
+            "storage_policy",
+            &json!({"retention_days":7,"max_storage_mib":512,"note":CANARY}),
+        )
+        .unwrap();
+    let end_ns = 5_000_000_000;
+    store.event(session, end_ns, "skipped_range",
+        &json!({"target_id":"t0","first_sequence":4,"count":1,"reason":"session_end_collection_gap",
+            "note":CANARY})).unwrap();
+    store
+        .event(
+            session,
+            end_ns,
+            "session_end",
+            &json!({"stop_reason":"duration","stop_horizon_ns":end_ns,"actual_end_ns":end_ns,
+            "expected_slots_per_target":5,"missing_due_slots":1,"coverage_complete":false,
+            "note":CANARY}),
+        )
+        .unwrap();
+    store.finish(session, "interrupted").unwrap();
+    let path = fixture.root.join("typed-coverage.json");
+    store
+        .export_file(session, &path, diagnostic_storage::FileFormat::Json, false)
+        .unwrap();
+    let bytes = fs::read(&path).unwrap();
+    assert!(!String::from_utf8_lossy(&bytes).contains(CANARY));
+    let exported: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        exported["events"][0]["data"],
+        json!({"retention_days":7,"max_storage_mib":512})
+    );
+    let report: Value = serde_json::from_slice(&cli_ok(fixture.run(&path))).unwrap();
+    assert_eq!(report["coverage"]["status"], "recorded_window");
+    assert_eq!(report["coverage"]["missing_due_slots"], 1);
+    assert_eq!(report["target_coverage"][0]["explicit_gap_slots"], 1);
+
+    store
+        .event(
+            session,
+            end_ns,
+            "skipped_range",
+            &json!({"target_id":"t0","first_sequence":4,"count":1,"reason":CANARY}),
+        )
+        .unwrap();
+    let refused = fixture.root.join("refused.json");
+    let error = store
+        .export_file(
+            session,
+            &refused,
+            diagnostic_storage::FileFormat::Json,
+            false,
+        )
+        .unwrap_err()
+        .to_string();
+    assert_eq!(error, "invalid stored skipped range for redacted export");
+    assert!(!refused.exists());
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert!(fs::read_dir(&fixture.root).unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".network-diagnostic-export-")
+    }));
+}
+
+#[test]
 fn default_export_projects_known_events_without_copying_untrusted_text() {
     const CANARY: &str = "synthetic-private-event-text";
     let fixture = Fixture::new();
