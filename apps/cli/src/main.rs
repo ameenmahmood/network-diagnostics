@@ -373,6 +373,13 @@ fn summary(store: &Store, session: &str) -> AppResult<()> {
     for target in 0..header.config.targets.len() {
         let id = format!("t{target}");
         let items = store.observations(session, &id)?;
+        if !items.is_empty() {
+            let submissions = diagnostic_core::statistics::submission_counts(&items);
+            println!(
+                "{id} recorded echo API outcomes submitted={}, submission_failed={}, not_attempted={}",
+                submissions.submitted, submissions.submission_failed, submissions.not_attempted
+            );
+        }
         let timing = diagnostic_core::statistics::dispatch_timing(&items);
         let p95 = timing
             .dispatch_lateness_p95_ms

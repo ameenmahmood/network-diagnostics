@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — echo submission coverage
+
+- Count accepted submissions, failed submissions and unattempted echo calls per target in replay and local summaries.
+
 ## Unreleased — exact probe launch budget
 
 - Refill the global probe budget in integer nanoseconds and preserve its latest refill point on stale readings.
