@@ -5,35 +5,39 @@ use diagnostic_model::{
     MonitorConfig, RouteInfo, StoragePolicy,
     recording::{EndCoverage, Gap},
 };
-use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde::de::{DeserializeOwned, Deserializer, Error, IgnoredAny, MapAccess, Visitor};
+use serde_json::{Map, Value, json, value::RawValue};
+use std::fmt;
 
 pub(super) fn redact(
     kind: String,
-    value: Value,
+    data: &RawValue,
     event_ns: u64,
     config: &MonitorConfig,
 ) -> Result<(String, Value)> {
-    let target_count = config.targets.len();
+    let parse_value = || {
+        serde_json::from_str::<Value>(data.get())
+            .map_err(|_| StorageError::Invalid("invalid stored event payload".into()))
+    };
     let payload = match kind.as_str() {
-        "route" => route(value, target_count),
-        "clock_anchor" => clock_anchor(&value),
-        "capability" => capability(&value),
-        "route_change_notification" => notification(&value),
-        "anomaly" => anomaly(&value, target_count),
+        "route" => route(parse_value()?, config.targets.len()),
+        "clock_anchor" => clock_anchor(&parse_value()?),
+        "capability" => capability(&parse_value()?),
+        "route_change_notification" => notification(&parse_value()?),
+        "anomaly" => anomaly(&parse_value()?, config.targets.len()),
         "skipped_range" => {
-            let gap = skipped_range(value, event_ns, config).ok_or_else(|| {
+            let gap = skipped_range(data, event_ns, config).ok_or_else(|| {
                 StorageError::Invalid("invalid stored skipped range for redacted export".into())
             })?;
             Some(serde_json::to_value(gap)?)
         }
         "session_end" => {
-            let end = session_end(value, event_ns, config).ok_or_else(|| {
+            let end = session_end(data, event_ns, config).ok_or_else(|| {
                 StorageError::Invalid("invalid stored session end for redacted export".into())
             })?;
             Some(serde_json::to_value(end)?)
         }
-        "storage_policy" => storage_policy(value),
+        "storage_policy" => storage_policy(data),
         _ => None,
     };
     Ok(match payload {
@@ -147,8 +151,8 @@ fn anomaly(value: &Value, target_count: usize) -> Option<Value> {
     }))
 }
 
-fn skipped_range(value: Value, event_ns: u64, config: &MonitorConfig) -> Option<Gap> {
-    let gap: Gap = fields(value, &["target_id", "first_sequence", "count", "reason"])?;
+fn skipped_range(data: &RawValue, event_ns: u64, config: &MonitorConfig) -> Option<Gap> {
+    let gap: Gap = fields(data, &["target_id", "first_sequence", "count", "reason"])?;
     let (duration, interval) = schedule_bounds(config)?;
     let end = gap.first_sequence.checked_add(gap.count)?;
     let last_due = end.checked_sub(1)?.checked_mul(interval)?;
@@ -159,9 +163,9 @@ fn skipped_range(value: Value, event_ns: u64, config: &MonitorConfig) -> Option<
         .then_some(gap)
 }
 
-fn session_end(value: Value, event_ns: u64, config: &MonitorConfig) -> Option<EndCoverage> {
+fn session_end(data: &RawValue, event_ns: u64, config: &MonitorConfig) -> Option<EndCoverage> {
     let end: EndCoverage = fields(
-        value,
+        data,
         &[
             "stop_reason",
             "stop_horizon_ns",
@@ -186,15 +190,42 @@ fn schedule_bounds(config: &MonitorConfig) -> Option<(u64, u64)> {
     (interval > 0).then_some((duration, interval))
 }
 
-fn storage_policy(value: Value) -> Option<Value> {
-    let policy: StoragePolicy = fields(value, &["retention_days", "max_storage_mib"])?;
+fn storage_policy(data: &RawValue) -> Option<Value> {
+    let policy: StoragePolicy = fields(data, &["retention_days", "max_storage_mib"])?;
     policy.validate().ok()?;
     serde_json::to_value(policy).ok()
 }
 
-fn fields<T: DeserializeOwned>(mut value: Value, keys: &[&str]) -> Option<T> {
-    value
-        .as_object_mut()?
-        .retain(|name, _| keys.contains(&name.as_str()));
-    serde_json::from_value(value).ok()
+fn fields<T: DeserializeOwned>(data: &RawValue, keys: &[&str]) -> Option<T> {
+    struct SelectedFields<'a>(&'a [&'a str]);
+
+    impl<'de> Visitor<'de> for SelectedFields<'_> {
+        type Value = Map<String, Value>;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str("an object with unique selected fields")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(
+            self,
+            mut input: A,
+        ) -> std::result::Result<Self::Value, A::Error> {
+            let mut fields = Map::new();
+            while let Some(key) = input.next_key::<String>()? {
+                if self.0.contains(&key.as_str()) {
+                    if fields.contains_key(&key) {
+                        return Err(A::Error::custom("duplicate event field"));
+                    }
+                    fields.insert(key, input.next_value()?);
+                } else {
+                    input.next_value::<IgnoredAny>()?;
+                }
+            }
+            Ok(fields)
+        }
+    }
+
+    let mut parser = serde_json::Deserializer::from_str(data.get());
+    let fields = parser.deserialize_map(SelectedFields(keys)).ok()?;
+    serde_json::from_value(Value::Object(fields)).ok()
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — reject ambiguous stored coverage
+
+- Refuse redacted export when a stored skipped range or terminal coverage record repeats a required field.
+
 ## Unreleased — preserve original events for strict validation
 
 - Validate stored session events without first collapsing duplicate JSON fields.

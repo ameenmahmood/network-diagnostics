@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Reject duplicate stored coverage fields
+
+Branch `codex/reject-ambiguous-coverage-fields` checks the original fields used to produce redacted scheduler coverage. A repeated retained field makes a skipped range or terminal window invalid before publication. Unrelated fields are still omitted. The synthetic test covers duplicate counts, including an escaped spelling of the same field name, and reproduced the earlier last-value behavior.
+
+Local Windows verification passed 142 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. The preceding [original event validation PR #77](https://github.com/ameenmahmood/network-diagnostics/pull/77) was pushed at `38f08c72833ff079bf5efce0c674ddfc14f3967a`. See the [default export contract](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).
+
 ## Validate original stored event fields
 
 Branch `codex/validate-original-stored-event-payloads` keeps the original bounded event JSON in sensitive exports and stored-session checks. The synthetic regression showed that normalizing it into a map previously hid a duplicate field from strict replay. Inspection now fails, and verified sensitive export leaves the intended destination and temporary files absent.

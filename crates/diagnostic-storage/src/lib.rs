@@ -645,15 +645,14 @@ impl Store {
                     "stored event exceeds export size limit".into(),
                 ));
             };
-            let invalid_payload = |_| StorageError::Invalid("invalid stored event payload".into());
+            let data: &serde_json::value::RawValue = serde_json::from_str(&json)
+                .map_err(|_| StorageError::Invalid("invalid stored event payload".into()))?;
             if !first {
                 write!(out, ",")?;
             }
             first = false;
             if include_sensitive {
                 // Keep the original object fields visible to strict replay.
-                let data: &serde_json::value::RawValue =
-                    serde_json::from_str(&json).map_err(invalid_payload)?;
                 serde_json::to_writer(
                     &mut *out,
                     &ExportEvent {
@@ -663,8 +662,7 @@ impl Store {
                     },
                 )?;
             } else {
-                let value = serde_json::from_str(&json).map_err(invalid_payload)?;
-                let (kind, data) = export_events::redact(kind, value, ns, &header.config)?;
+                let (kind, data) = export_events::redact(kind, data, ns, &header.config)?;
                 serde_json::to_writer(
                     &mut *out,
                     &ExportEvent {
@@ -1307,6 +1305,37 @@ mod tests {
         std::fs::remove_dir(&directory).unwrap();
         assert!(matches!(result, Err(StorageError::ReplayValidation(_))));
         assert_eq!(entries, 0);
+    }
+
+    #[test]
+    fn redacted_export_rejects_duplicate_coverage_fields() {
+        let store = Store::memory().unwrap();
+        let h = header();
+        let session = &h.session_id;
+        store.create_session(&h, 1).unwrap();
+        let cases = [
+            (
+                "skipped_range",
+                r#"{"target_id":"t0","first_sequence":0,"count":2,"co\u0075nt":1,"reason":"collector_wake_gap"}"#,
+                "invalid stored skipped range for redacted export",
+            ),
+            (
+                "session_end",
+                r#"{"stop_reason":"user_stop","stop_horizon_ns":1000000000,"actual_end_ns":1000000000,"expected_slots_per_target":1,"missing_due_slots":0,"missing_due_slots":1,"coverage_complete":false}"#,
+                "invalid stored session end for redacted export",
+            ),
+        ];
+        for (kind, payload, expected) in cases {
+            store
+                .connection
+                .execute(
+                    "INSERT OR REPLACE INTO events VALUES(1,?1,1000000000,?2,?3)",
+                    params![session, kind, payload],
+                )
+                .unwrap();
+            let result = store.export_json(session, &mut Vec::new(), false);
+            assert_eq!(result.unwrap_err().to_string(), expected);
+        }
     }
 
     #[test]
