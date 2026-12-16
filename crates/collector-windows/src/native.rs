@@ -1,4 +1,7 @@
-use diagnostic_core::{launch::LaunchGate, route as route_policy};
+use diagnostic_core::{
+    launch::{EchoAdmission, LaunchGate},
+    route as route_policy,
+};
 use diagnostic_model::{InterfaceInfo, Outcome, RouteInfo, SendState};
 use std::{
     ffi::c_void,
@@ -382,61 +385,62 @@ pub fn probe_with_gate(
     // SAFETY: all handles, IP-family-specific addresses, 32-byte payload and
     // aligned 1024-byte reply allocation live until the request event completes.
     // No APC callback. A request never outlives this worker's owned buffers.
-    let Some((count, code, api_invoked_at)) = gate
-        .submit(|| {
-            let api_invoked_at = std::time::Instant::now();
-            if deadline.is_some_and(|end| api_invoked_at >= end) {
-                return None;
+    let admission = gate.submit_echo(deadline, |api_invoked_at| {
+        // SAFETY: validation establishes matching address families. Owned
+        // addresses and aligned request/reply buffers remain alive
+        // through synchronous IPv6 return or asynchronous IPv4 completion.
+        let count = unsafe {
+            match target {
+                IpAddr::V4(address) => IcmpSendEcho2Ex(
+                    icmp.0,
+                    event.as_ref().unwrap().0,
+                    None,
+                    null(),
+                    source.Ipv4.sin_addr.S_un.S_addr,
+                    u32::from_ne_bytes(address.octets()),
+                    request.as_ptr().cast(),
+                    32,
+                    null(),
+                    reply.as_mut_ptr().cast(),
+                    reply_size,
+                    timeout_ms,
+                ),
+                IpAddr::V6(_) => Icmp6SendEcho2(
+                    icmp.0,
+                    // IPv6 asynchronous calls ignore Timeout per Microsoft. Use a
+                    // bounded synchronous request on this independent owned worker.
+                    null_mut(),
+                    None,
+                    null(),
+                    &source.Ipv6,
+                    &destination.Ipv6,
+                    request.as_ptr().cast(),
+                    32,
+                    null(),
+                    reply.as_mut_ptr().cast(),
+                    reply_size,
+                    timeout_ms,
+                ),
             }
-            // SAFETY: validation establishes matching address families. Owned
-            // addresses and aligned request/reply buffers remain alive
-            // through synchronous IPv6 return or asynchronous IPv4 completion.
-            let count = unsafe {
-                match target {
-                    IpAddr::V4(address) => IcmpSendEcho2Ex(
-                        icmp.0,
-                        event.as_ref().unwrap().0,
-                        None,
-                        null(),
-                        source.Ipv4.sin_addr.S_un.S_addr,
-                        u32::from_ne_bytes(address.octets()),
-                        request.as_ptr().cast(),
-                        32,
-                        null(),
-                        reply.as_mut_ptr().cast(),
-                        reply_size,
-                        timeout_ms,
-                    ),
-                    IpAddr::V6(_) => Icmp6SendEcho2(
-                        icmp.0,
-                        // IPv6 asynchronous calls ignore Timeout per Microsoft. Use a
-                        // bounded synchronous request on this independent owned worker.
-                        null_mut(),
-                        None,
-                        null(),
-                        &source.Ipv6,
-                        &destination.Ipv6,
-                        request.as_ptr().cast(),
-                        32,
-                        null(),
-                        reply.as_mut_ptr().cast(),
-                        reply_size,
-                        timeout_ms,
-                    ),
-                }
-            };
-            // Capture the thread-local error before releasing the submission guard.
-            let code = if count == 0 {
-                // SAFETY: immediate thread-local error capture; no intervening API.
-                unsafe { GetLastError() }
-            } else {
-                NO_ERROR
-            };
-            Some((count, code, api_invoked_at))
-        })
-        .flatten()
-    else {
-        return Ok(cancelled());
+        };
+        // Capture the thread-local error before releasing the submission guard.
+        let code = if count == 0 {
+            // SAFETY: immediate thread-local error capture; no intervening API.
+            unsafe { GetLastError() }
+        } else {
+            NO_ERROR
+        };
+        (count, code, api_invoked_at)
+    });
+    let (count, code, api_invoked_at) = match admission {
+        EchoAdmission::Invoked(result) => result,
+        EchoAdmission::Cancelled => return Ok(cancelled()),
+        EchoAdmission::RateLimited => {
+            return Ok(ProbeReply {
+                outcome: Outcome::Skipped,
+                ..cancelled()
+            });
+        }
     };
     let pending = pending_request(count, code);
     if count == 0 && !pending {

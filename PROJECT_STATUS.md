@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Rate limiting at echo admission
+
+Branch `codex/rate-limit-at-echo-invocation` moves the rate decision from route completion to the Windows echo admission barrier. A worker without credit records a skipped, unattempted observation. Deadline and closed-gate checks precede the charge. The credit lock is released before the native call. Synthetic gate tests verify exact refill, unchanged credit after expiry and concurrent admitted workers. See [route and queue bounds](docs/ROUTE_SHUTDOWN.md#route-and-queue-bounds).
+
+Local Windows verification passed 133 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. The parent [echo submission PR #64](https://github.com/ameenmahmood/network-diagnostics/pull/64) was pushed at `6a9ba24a63897c1181b635dfd211f54b356fd6f4`. [Exact budget PR #63](https://github.com/ameenmahmood/network-diagnostics/pull/63) merged as `9bd6a29f0af1c81b8c145c5947802512b9adf28e`. The admission timestamp comes from the worker. OS scheduling between admission and wire activity remains unobserved.
+
 ## Echo submission evidence per target
 
 Branch `codex/show-echo-submission-outcomes` reports the recorded send-state breakdown for each target in replay and local summaries. Recorded API submissions, failed submissions and unattempted calls account for all observation rows. Explicit gaps remain outside those counts. The replay and summary fixtures cover a failed submission, an unattempted route and a target with no rows. See [per-target coverage](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage).

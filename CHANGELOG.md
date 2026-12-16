@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — enforce probe rate at echo admission
+
+- Charge launch credit at the Windows echo submission barrier and record an explicit skipped observation when credit is exhausted.
+
 ## Unreleased — echo submission coverage
 
 - Count accepted submissions, failed submissions and unattempted echo calls per target in replay and local summaries.
