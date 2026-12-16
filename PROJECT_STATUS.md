@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Reuse unimpaired RTT statistics
+
+Branch `codex/reuse-unimpaired-rtt-statistics` reuses the raw summary when a target/path/clock group has zero scheduling impairment flags. Both views keep their existing total RTT order and use an in-place sort. The matched release tests yielded identical replay reports for three 131,072-row shapes and identical local summary output. Measured CPU fell on the two unflagged inputs and overlapped on the mixed-flag input. See [resource measurements](docs/RESOURCE_MEASUREMENTS.md#reuse-of-unimpaired-group-statistics).
+
+Full local verification passed 133 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. An initial Windows helper cleanup returned a sharing violation on a disposable stderr file. The isolated helper rerun and full rerun passed. The parent [echo admission PR #65](https://github.com/ameenmahmood/network-diagnostics/pull/65) merged as `221019b09c92b6e4c40855332aaec7fad34dce50`. These measurements cover offline summaries. Live observer effects and soak acceptance remain open.
+
 ## Rate limiting at echo admission
 
 Branch `codex/rate-limit-at-echo-invocation` moves the rate decision from route completion to the Windows echo admission barrier. A worker without credit records a skipped, unattempted observation. Deadline and closed-gate checks precede the charge. The credit lock is released before the native call. Synthetic gate tests verify exact refill, unchanged credit after expiry and concurrent admitted workers. See [route and queue bounds](docs/ROUTE_SHUTDOWN.md#route-and-queue-bounds).

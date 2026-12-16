@@ -99,6 +99,17 @@ pub struct Summary {
     pub jitter_pairs: u64,
 }
 
+/// Return the raw and quality-filtered views for one ordered observation group.
+pub fn summarize_quality_views(observations: &[ProbeObservation]) -> (Summary, Summary) {
+    let raw = summarize(observations, false);
+    let filtered = if raw.impaired == 0 {
+        raw.clone()
+    } else {
+        summarize(observations, true)
+    };
+    (raw, filtered)
+}
+
 /// Input must belong to one target/path/segment, in scheduled sequence order.
 /// Filtering excludes impaired observations but never joins across those gaps.
 pub fn summarize(observations: &[ProbeObservation], quality_filtered: bool) -> Summary {
@@ -177,7 +188,7 @@ pub fn summarize(observations: &[ProbeObservation], quality_filtered: bool) -> S
         result.longest_timeout_streak = Some(longest_timeout_streak);
     }
     if !values.is_empty() {
-        values.sort_by(f64::total_cmp);
+        values.sort_unstable_by(f64::total_cmp);
         result.min_ms = values.first().copied();
         result.max_ms = values.last().copied();
         result.mean_ms = Some(values.iter().sum::<f64>() / values.len() as f64);

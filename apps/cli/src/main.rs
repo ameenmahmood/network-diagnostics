@@ -403,8 +403,7 @@ fn summary(store: &Store, session: &str) -> AppResult<()> {
                 .push(item);
         }
         for ((segment, epoch), items) in groups {
-            let raw = diagnostic_core::statistics::summarize(&items, false);
-            let filtered = diagnostic_core::statistics::summarize(&items, true);
+            let (raw, filtered) = diagnostic_core::statistics::summarize_quality_views(&items);
             println!(
                 "{id} segment={segment} route={epoch}: replies={} timeouts={} other={} impaired={} RTT mean={:?} p95={:?} ms; probe_timeout_rate={:?}; RTT variation={:?} ms ({} pairs); quality_filtered_replies={}",
                 raw.replies,
