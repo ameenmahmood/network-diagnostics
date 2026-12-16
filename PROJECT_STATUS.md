@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Exact probe launch budget
+
+Branch `codex/make-probe-budget-exact` stores the four-starts-per-second budget in elapsed nanoseconds and keeps the latest refill point. The stale-clock regression reproduced an early admission one nanosecond before the next full token on the previous implementation. After the fix, boundary, frequent-poll and saturation tests pass. See [route and queue bounds](docs/ROUTE_SHUTDOWN.md#route-and-queue-bounds).
+
+Local Windows verification passed 132 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. The parent [borrowed payload PR #62](https://github.com/ameenmahmood/network-diagnostics/pull/62) was pushed at `06b9f031b9c35c029786d7d47f1e14a91410c65c`. The determinism tests exercise scheduler admissions. Timing on congested external paths remains unverified.
+
 ## Borrowed event payloads during replay validation
 
 Branch `codex/borrow-replay-event-payloads` uses borrowed raw payloads in the existing deferred parser. The retained typed evidence and replay report stay independent of the input buffer. Twelve matched release runs produced identical reports across dense recordings, extended event text and the exact 64 MiB boundary. Sampled private memory fell on the first two fixtures. Peak commit remained close. See [resource measurements](docs/RESOURCE_MEASUREMENTS.md#borrowed-replay-event-payloads).
