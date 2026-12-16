@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Recording finalization under storage pressure
+
+Branch `codex/test-finalization-storage-pressure` tests two persistence failures with synthetic inputs. A fake zero-byte volume reading refuses the tail and end record and still permits the interruption fallback. The reopened recording keeps the earlier row and replays with unknown coverage. An in-memory SQLite page cap returns `SQLITE_FULL` without persisting finalization data or state. See [recovery evidence](docs/RECOVERY_CORPUS.md#storage-termination-boundaries).
+
+The focused storage suite passed 49 tests. Local verification also passed 125 ordinary Windows Rust tests, three native loopback checks, strict Clippy, formatting and documentation. The parent [process-exit recovery PR #55](https://github.com/ameenmahmood/network-diagnostics/pull/55) was pushed as `084392bd6bdc7f25c51079c4d2a7ceaa6c95d60e`, and [atomic finalization PR #54](https://github.com/ameenmahmood/network-diagnostics/pull/54) merged as `447f7902a391f9976339db0eefbb1c4240c6f366`. Physical disk-full and power-loss validation remain open.
+
 ## Recording finalization recovery evidence
 
 Branch `codex/test-terminal-coverage-recovery` adds two termination boundaries using the owned synthetic child fixture. A stop at the uncommitted state update preserves the first batch and leaves coverage unknown after recovery. A stop after finalization preserves all observations and the completed window. Both redacted exports pass strict replay. See [storage termination boundaries](docs/RECOVERY_CORPUS.md#storage-termination-boundaries).

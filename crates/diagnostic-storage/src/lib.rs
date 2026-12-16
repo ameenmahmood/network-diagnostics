@@ -854,7 +854,8 @@ mod tests {
     #[test]
     fn page_limit_simulates_disk_full_without_stressing_host() {
         let mut store = Store::memory().unwrap();
-        let h = header();
+        let mut h = header();
+        h.config.duration_seconds = 256;
         store.create_session(&h, 1).unwrap();
         let pages: i64 = store
             .connection
@@ -868,6 +869,9 @@ mod tests {
             .map(|sequence| {
                 let mut value = observation();
                 value.sequence = sequence;
+                value.scheduled_due_ns = sequence * 1_000_000_000;
+                value.dispatched_ns = Some(value.scheduled_due_ns);
+                value.completed_ns = value.scheduled_due_ns + 10;
                 value.reason = Some("x".repeat(256));
                 value
             })
@@ -877,6 +881,22 @@ mod tests {
             Err(StorageError::Sql(_))
         ));
         assert!(store.observations(&h.session_id, "t0").unwrap().is_empty());
+        let coverage = EndCoverage {
+            stop_reason: "duration".into(),
+            stop_horizon_ns: 256_000_000_000,
+            actual_end_ns: 256_000_000_001,
+            expected_slots_per_target: 256,
+            missing_due_slots: 0,
+            coverage_complete: true,
+        };
+        assert!(matches!(
+            store.finish_collection(&h.session_id, &batch, Some(&coverage), false),
+            Err(StorageError::Sql(error))
+                if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull)
+        ));
+        assert_eq!(store.history().unwrap()[0].1, "running");
+        assert!(store.observations(&h.session_id, "t0").unwrap().is_empty());
+        assert!(store.end_metadata(&h.session_id).unwrap().is_none());
     }
 
     #[test]
