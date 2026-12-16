@@ -63,6 +63,10 @@ The input recording format remains v1. Consumers that check the analysis version
 
 Replay validates the whole recording before emitting JSON. Analysis retains the event count and derived coverage and gap records after validation releases the original event payloads. The CLI writes the report through a fixed-size output buffer and exits with an error if output cannot be completed. Consumers reading from a pipe or file should check the exit status before using the report.
 
+## Recorded clock anchor coverage
+
+`clock_evidence.observed_segments` lists each segment represented by probe observations in ascending ID order. A row reports `anchor_count`, first and last anchor times in elapsed nanoseconds, and `max_anchor_uncertainty_ns` as recorded by the source. With no recorded anchors for a segment, the count is zero and the times and uncertainty are null. `anchors_without_observations` counts other anchors without giving them segment rows. The report groups anchors by their segment ID and preserves elapsed time. It omits UTC timestamps and anchor reason text. Matching an ID does not establish a wall-clock mapping or the reason for a segment boundary.
+
 ## Paired ICMP timeout evidence
 
 `timeout_comparisons` contains one row per unordered pair of configured targets, up to six rows. Each pair uses session-local IDs. `joint_eligible_slots` counts common scheduled slots where both targets recorded a reply or timeout without a scheduling impairment flag, in the same clock segment. The `outcomes` object counts both replies, either target timing out alone, and both targets timing out. Those four counts sum to the joint total. A pair without joint eligible evidence reports zero joint slots and null outcomes. Single-target recordings produce an empty array.

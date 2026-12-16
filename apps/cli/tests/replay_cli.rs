@@ -665,6 +665,52 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
 }
 
 #[test]
+fn replay_reports_anchor_evidence_without_copying_utc_or_reason_text() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    let mut bytes = Vec::new();
+    store
+        .export_json("synthetic-source", &mut bytes, false)
+        .unwrap();
+    let mut source: Value = serde_json::from_slice(&bytes).unwrap();
+    for observation in &mut source["observations"].as_array_mut().unwrap()[2..] {
+        observation["segment_id"] = json!(1);
+    }
+    let anchor = |segment, elapsed, uncertainty| {
+        json!({"kind": "clock_anchor", "monotonic_ns": elapsed, "data": {
+            "segment_id": segment, "monotonic_ns": elapsed,
+            "utc_unix_ns": 1_234_567_890_123_456_789u64,
+            "uncertainty_ns": uncertainty, "reason": "synthetic-private-clock-explanation"
+        }})
+    };
+    source["events"] = json!([
+        anchor(0, 0, 45),
+        anchor(0, 1_000_000_000, 20),
+        anchor(3, 4_000_000_000u64, 120)
+    ]);
+    let input = fixture.root.join("clock-evidence.json");
+    fs::write(&input, serde_json::to_vec(&source).unwrap()).unwrap();
+    let output = cli_ok(fixture.run(&input));
+    let report: Value = serde_json::from_slice(&output).unwrap();
+    assert_eq!(
+        report["clock_evidence"],
+        json!({
+            "observed_segments": [
+                {"segment_id": 0, "anchor_count": 2, "first_anchor_ns": 0,
+                 "last_anchor_ns": 1_000_000_000u64, "max_anchor_uncertainty_ns": 45},
+                {"segment_id": 1, "anchor_count": 0, "first_anchor_ns": null,
+                 "last_anchor_ns": null, "max_anchor_uncertainty_ns": null}
+            ],
+            "anchors_without_observations": 1
+        })
+    );
+    let text = std::str::from_utf8(&output).unwrap();
+    assert!(!text.contains("1234567890123456789"));
+    assert!(!text.contains("synthetic-private-clock-explanation"));
+    assert!(!fixture.root.join("untouched-runtime").exists());
+}
+
+#[test]
 fn replay_compares_only_eligible_timeout_slots_in_the_same_clock_segment() {
     let fixture = Fixture::new();
     let store = fixture.store();

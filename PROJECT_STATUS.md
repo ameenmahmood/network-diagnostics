@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Recorded clock anchor coverage
+
+Branch `codex/show-clock-anchor-evidence` carries the observed segment IDs, relative anchor bounds and maximum reported uncertainty through recording validation into replay. Segments without anchors retain explicit unknown values. Anchors without probe observations are counted without adding report rows. [Replay contract](docs/RECORDING_REPLAY.md#recorded-clock-anchor-coverage).
+
+The targeted CLI fixture verifies multiple anchors in one segment, one segment with no anchor, one anchor without observations, and omission of UTC and reason canaries. Local checks passed 120 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. The parent [paired timing PR #48](https://github.com/ameenmahmood/network-diagnostics/pull/48) merged as `d99639c9e001c02e3e693d5c89f506dfc1d24a2c`. Next, retain the corresponding redacted route evidence for replay groups.
+
 ## Paired echo invocation timing
 
 Branch `codex/show-paired-dispatch-separation` reports p95 separation between two recorded echo API invocations. It evaluates all eligible slots and the subset where both observations timed out. An empty population produces null. [Replay timing contract](docs/RECORDING_REPLAY.md#paired-icmp-timeout-evidence).

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — recorded clock anchor coverage
+
+- Show anchor counts, relative time bounds and the maximum recorded uncertainty for each observed clock segment in replay.
+
 ## Unreleased — paired echo invocation timing
 
 - Report p95 time separation between the recorded echo API invocations for each eligible target pair, with a separate value for joint timeouts.

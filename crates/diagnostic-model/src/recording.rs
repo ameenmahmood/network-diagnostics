@@ -8,7 +8,7 @@ use serde::{
     de::{DeserializeOwned, SeqAccess, Visitor},
 };
 use serde_json::value::RawValue;
-use std::{fmt, io::Read};
+use std::{collections::BTreeMap, fmt, io::Read};
 use thiserror::Error;
 
 mod events;
@@ -100,7 +100,24 @@ pub struct Recording {
     config: RecordingConfig,
     end: Option<EndCoverage>,
     gaps: Vec<Gap>,
+    clock_evidence: ClockEvidence,
 }
+
+#[derive(Debug, Default, serde::Serialize)]
+pub struct ClockEvidence {
+    pub observed_segments: Vec<ClockSegmentEvidence>,
+    pub anchors_without_observations: usize,
+}
+
+#[derive(Debug, Default, serde::Serialize)]
+pub struct ClockSegmentEvidence {
+    pub segment_id: u64,
+    pub anchor_count: usize,
+    pub first_anchor_ns: Option<u64>,
+    pub last_anchor_ns: Option<u64>,
+    pub max_anchor_uncertainty_ns: Option<u64>,
+}
+
 impl Recording {
     pub fn from_reader(reader: impl Read) -> Result<Self> {
         Self::read_bounded(reader, MAX_RECORDING_BYTES)
@@ -185,6 +202,7 @@ impl Recording {
             config,
             end: None,
             gaps: Vec::new(),
+            clock_evidence: ClockEvidence::default(),
         };
         recording.validate(wire.events)?;
         Ok(recording)
@@ -212,6 +230,9 @@ impl Recording {
     }
     pub fn event_count(&self) -> usize {
         self.event_count
+    }
+    pub fn clock_evidence(&self) -> &ClockEvidence {
+        &self.clock_evidence
     }
 
     fn validate(&mut self, events: Vec<events::Event>) -> Result<()> {
@@ -293,15 +314,22 @@ impl Recording {
                 )?;
             }
         }
-        let groups = self
-            .observations
-            .chunk_by(|a, b| {
-                a.target_id == b.target_id
-                    && a.segment_id == b.segment_id
-                    && a.route_epoch == b.route_epoch
-            })
-            .count();
-        require(groups <= MAX_PATH_GROUPS, "too many clock/route groups")?;
+        let mut clock_segments = BTreeMap::new();
+        let groups = self.observations.chunk_by(|a, b| {
+            a.target_id == b.target_id
+                && a.segment_id == b.segment_id
+                && a.route_epoch == b.route_epoch
+        });
+        for (index, group) in groups.enumerate() {
+            require(index < MAX_PATH_GROUPS, "too many clock/route groups")?;
+            let segment_id = group[0].segment_id;
+            clock_segments
+                .entry(segment_id)
+                .or_insert_with(|| ClockSegmentEvidence {
+                    segment_id,
+                    ..Default::default()
+                });
+        }
         let mut last_event = 0;
         // Keep the derived coverage and gaps without retaining the event payloads.
         for event in events {
@@ -310,24 +338,41 @@ impl Recording {
                 "event ordering or timestamp is invalid",
             )?;
             last_event = event.monotonic_ns;
-            let (end, gap) = event.validate(self.redacted, self.config.target_count)?;
-            if let Some(end) = end {
-                require(self.end.is_none(), "duplicate session end")?;
-                self.end = Some(end);
-            }
-            if let Some(gap) = gap {
-                let last_due = gap
-                    .first_sequence
-                    .checked_add(gap.count)
-                    .and_then(|end| end.checked_sub(1))
-                    .and_then(|last| last.checked_mul(interval));
-                require(
-                    gap.count > 0 && last_due.is_some_and(|due| due <= event.monotonic_ns),
-                    "gap extends beyond event time",
-                )?;
-                self.gaps.push(gap);
+            match event.validate(self.redacted, self.config.target_count)? {
+                events::ValidatedEvent::SessionEnd(end) => {
+                    require(self.end.is_none(), "duplicate session end")?;
+                    self.end = Some(end);
+                }
+                events::ValidatedEvent::Gap(gap) => {
+                    let last_due = gap
+                        .first_sequence
+                        .checked_add(gap.count)
+                        .and_then(|end| end.checked_sub(1))
+                        .and_then(|last| last.checked_mul(interval));
+                    require(
+                        gap.count > 0 && last_due.is_some_and(|due| due <= event.monotonic_ns),
+                        "gap extends beyond event time",
+                    )?;
+                    self.gaps.push(gap);
+                }
+                events::ValidatedEvent::ClockAnchor {
+                    segment_id,
+                    uncertainty_ns,
+                } => {
+                    if let Some(evidence) = clock_segments.get_mut(&segment_id) {
+                        evidence.anchor_count += 1;
+                        evidence.first_anchor_ns.get_or_insert(event.monotonic_ns);
+                        evidence.last_anchor_ns = Some(event.monotonic_ns);
+                        evidence.max_anchor_uncertainty_ns =
+                            evidence.max_anchor_uncertainty_ns.max(Some(uncertainty_ns));
+                    } else {
+                        self.clock_evidence.anchors_without_observations += 1;
+                    }
+                }
+                events::ValidatedEvent::Other => {}
             }
         }
+        self.clock_evidence.observed_segments = clock_segments.into_values().collect();
         self.gaps.sort_by(|a, b| {
             (&a.target_id, a.first_sequence).cmp(&(&b.target_id, b.first_sequence))
         });
