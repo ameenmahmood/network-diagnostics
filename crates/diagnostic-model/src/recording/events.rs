@@ -93,6 +93,7 @@ struct Route {
     epoch: u64,
     #[serde(default, deserialize_with = "present_route")]
     route: Option<Option<RouteInfo>>,
+    #[serde(default, deserialize_with = "present_availability")]
     route_available: Option<bool>,
 }
 
@@ -100,6 +101,11 @@ fn present_route<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> std::result::Result<Option<Option<RouteInfo>>, D::Error> {
     Option::<RouteInfo>::deserialize(deserializer).map(Some)
+}
+fn present_availability<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<bool>, D::Error> {
+    bool::deserialize(deserializer).map(Some)
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -170,7 +176,6 @@ impl Event {
                 require(
                     if redacted {
                         route.route.as_ref().is_none_or(Option::is_none)
-                            && route.route_available.is_some()
                     } else {
                         route.route_available.is_none()
                     },

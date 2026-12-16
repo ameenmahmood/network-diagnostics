@@ -473,6 +473,7 @@ impl Store {
     ) -> Result<()> {
         let snapshot = self.connection.unchecked_transaction()?;
         let header = self.header(session)?;
+        let target_count = header.config.targets.len();
         let state: String = self.connection.query_row(
             "SELECT state FROM sessions WHERE id=?1",
             [session],
@@ -521,7 +522,13 @@ impl Store {
             let (ns, mut kind, json) = row?;
             let value: serde_json::Value = serde_json::from_str(&json)?;
             let value = if !include_sensitive && kind == "route" {
-                serde_json::json!({"target_id":value["target_id"],"epoch":value["epoch"],"route_available":!value["route"].is_null()})
+                match redacted_route(value, target_count) {
+                    Some(route) => route,
+                    None => {
+                        kind = "redacted_event".into();
+                        serde_json::json!({"details_redacted":true})
+                    }
+                }
             } else if !include_sensitive && kind == "capability" {
                 serde_json::json!({"route_notifications":value["route_notifications"],"fallback":value["fallback"]})
             } else if !include_sensitive
@@ -662,6 +669,33 @@ impl Store {
             .optional()?
             .is_some())
     }
+}
+
+fn redacted_route(mut value: serde_json::Value, target_count: usize) -> Option<serde_json::Value> {
+    let data = value.as_object_mut()?;
+    let target_id = data.remove("target_id")?;
+    let [b't', digit] = target_id.as_str()?.as_bytes() else {
+        return None;
+    };
+    if !digit.is_ascii_digit() || usize::from(*digit - b'0') >= target_count {
+        return None;
+    }
+    let epoch = data.remove("epoch")?.as_u64()?;
+    if epoch > i64::MAX as u64 {
+        return None;
+    }
+    let available = match data.remove("route") {
+        Some(serde_json::Value::Null) => Some(false),
+        Some(details) => serde_json::from_value::<RouteInfo>(details)
+            .ok()
+            .map(|_| true),
+        None => None,
+    };
+    let mut projected = serde_json::json!({"target_id":target_id,"epoch":epoch});
+    if let Some(available) = available {
+        projected["route_available"] = serde_json::Value::Bool(available);
+    }
+    Some(projected)
 }
 
 #[cfg(test)]

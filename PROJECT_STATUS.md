@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Preserve unknown route availability in redacted exports
+
+Branch `codex/preserve-unknown-export-route` preserves the distinction between absent route details and an explicit unavailable route. Default export only emits a boolean claim when it can read the source details. Invalid references become generic markers, and strict replay reports unknown availability with the elapsed event time when a valid reference lacks details. See [recorded route coverage](docs/RECORDING_REPLAY.md#recorded-route-coverage).
+
+Local Windows verification passed 126 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. The working change builds on `5dcb759b1c4ece97d171aa9b0e80deb76109c9fa`, where [Rust and advisory checks](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49730328818) and [documentation](https://github.com/ameenmahmood/network-diagnostics/actions/runs/49730328966) passed after merge. The new export regression uses only synthetic legacy and malformed data. Next, check other free-text event fields against the default export privacy contract.
+
 ## Recording finalization under storage pressure
 
 Branch `codex/test-finalization-storage-pressure` tests two persistence failures with synthetic inputs. A fake zero-byte volume reading refuses the tail and end record and still permits the interruption fallback. The reopened recording keeps the earlier row and replays with unknown coverage. An in-memory SQLite page cap returns `SQLITE_FULL` without persisting finalization data or state. See [recovery evidence](docs/RECOVERY_CORPUS.md#storage-termination-boundaries).
