@@ -665,6 +665,70 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
 }
 
 #[test]
+fn replay_reports_route_availability_without_route_identities() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    let input = fixture.root.join("route-evidence.json");
+    for sensitive in [false, true] {
+        let mut bytes = Vec::new();
+        store
+            .export_json("synthetic-source", &mut bytes, sensitive)
+            .unwrap();
+        let mut source: Value = serde_json::from_slice(&bytes).unwrap();
+        let available = source["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|event| event["kind"] == "route")
+            .unwrap()
+            .clone();
+        let mut unavailable = available.clone();
+        unavailable["monotonic_ns"] = json!(1_000_000_000u64);
+        if sensitive {
+            unavailable["data"]["route"] = Value::Null;
+        } else {
+            unavailable["data"]["route_available"] = json!(false);
+        }
+        let mut legacy = unavailable.clone();
+        legacy["monotonic_ns"] = json!(2_000_000_000u64);
+        legacy["data"]["epoch"] = json!(1);
+        if sensitive {
+            legacy["data"].as_object_mut().unwrap().remove("route");
+        }
+        let mut unobserved = unavailable.clone();
+        unobserved["monotonic_ns"] = json!(4_000_000_000u64);
+        unobserved["data"]["epoch"] = json!(3);
+        source["events"] = json!([available, unavailable, legacy, unobserved]);
+        source["observations"][2]["route_epoch"] = json!(1);
+        source["observations"][3]["route_epoch"] = json!(1);
+        source["observations"][4]["route_epoch"] = json!(2);
+        fs::write(&input, serde_json::to_vec(&source).unwrap()).unwrap();
+        let output = cli_ok(fixture.run(&input));
+        let report: Value = serde_json::from_slice(&output).unwrap();
+        assert_eq!(
+            report["route_evidence"],
+            json!({
+                "observed_epochs": [
+                    {"target_id": "t0", "route_epoch": 0, "availability": "conflicting",
+                     "first_report_ns": 0},
+                    {"target_id": "t0", "route_epoch": 1,
+                     "availability": if sensitive { "unknown" } else { "unavailable" },
+                     "first_report_ns": 2_000_000_000u64},
+                    {"target_id": "t0", "route_epoch": 2, "availability": "unknown",
+                     "first_report_ns": null}
+                ],
+                "reports_without_observations": 1
+            })
+        );
+        let text = std::str::from_utf8(&output).unwrap();
+        for identity in ["192.0.2.42", "192.0.2.43", "192.0.2.44", "interface_luid"] {
+            assert!(!text.contains(identity));
+        }
+    }
+    assert!(!fixture.root.join("untouched-runtime").exists());
+}
+
+#[test]
 fn replay_reports_anchor_evidence_without_copying_utc_or_reason_text() {
     let fixture = Fixture::new();
     let store = fixture.store();

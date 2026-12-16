@@ -101,6 +101,7 @@ pub struct Recording {
     end: Option<EndCoverage>,
     gaps: Vec<Gap>,
     clock_evidence: ClockEvidence,
+    route_evidence: RouteEvidence,
 }
 
 #[derive(Debug, Default, serde::Serialize)]
@@ -116,6 +117,43 @@ pub struct ClockSegmentEvidence {
     pub first_anchor_ns: Option<u64>,
     pub last_anchor_ns: Option<u64>,
     pub max_anchor_uncertainty_ns: Option<u64>,
+}
+
+#[derive(Debug, Default, serde::Serialize)]
+pub struct RouteEvidence {
+    pub observed_epochs: Vec<RouteEpochEvidence>,
+    pub reports_without_observations: usize,
+}
+
+#[derive(Debug, Default, serde::Serialize)]
+pub struct RouteEpochEvidence {
+    pub target_id: String,
+    pub route_epoch: u64,
+    pub availability: RouteAvailability,
+    pub first_report_ns: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, Default, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RouteAvailability {
+    #[default]
+    Unknown,
+    Available,
+    Unavailable,
+    Conflicting,
+}
+
+impl RouteEpochEvidence {
+    fn record_report(&mut self, elapsed_ns: u64, available: Option<bool>) {
+        self.first_report_ns.get_or_insert(elapsed_ns);
+        self.availability = match (self.availability, available) {
+            (RouteAvailability::Unknown, Some(true)) => RouteAvailability::Available,
+            (RouteAvailability::Unknown, Some(false)) => RouteAvailability::Unavailable,
+            (RouteAvailability::Available, Some(false))
+            | (RouteAvailability::Unavailable, Some(true)) => RouteAvailability::Conflicting,
+            (status, _) => status,
+        };
+    }
 }
 
 impl Recording {
@@ -203,6 +241,7 @@ impl Recording {
             end: None,
             gaps: Vec::new(),
             clock_evidence: ClockEvidence::default(),
+            route_evidence: RouteEvidence::default(),
         };
         recording.validate(wire.events)?;
         Ok(recording)
@@ -233,6 +272,9 @@ impl Recording {
     }
     pub fn clock_evidence(&self) -> &ClockEvidence {
         &self.clock_evidence
+    }
+    pub fn route_evidence(&self) -> &RouteEvidence {
+        &self.route_evidence
     }
 
     fn validate(&mut self, events: Vec<events::Event>) -> Result<()> {
@@ -315,6 +357,7 @@ impl Recording {
             }
         }
         let mut clock_segments = BTreeMap::new();
+        let mut route_epochs = BTreeMap::new();
         let groups = self.observations.chunk_by(|a, b| {
             a.target_id == b.target_id
                 && a.segment_id == b.segment_id
@@ -322,11 +365,19 @@ impl Recording {
         });
         for (index, group) in groups.enumerate() {
             require(index < MAX_PATH_GROUPS, "too many clock/route groups")?;
-            let segment_id = group[0].segment_id;
+            let first = &group[0];
+            let segment_id = first.segment_id;
             clock_segments
                 .entry(segment_id)
                 .or_insert_with(|| ClockSegmentEvidence {
                     segment_id,
+                    ..Default::default()
+                });
+            route_epochs
+                .entry((first.target_id.clone(), first.route_epoch))
+                .or_insert_with(|| RouteEpochEvidence {
+                    target_id: first.target_id.clone(),
+                    route_epoch: first.route_epoch,
                     ..Default::default()
                 });
         }
@@ -369,10 +420,22 @@ impl Recording {
                         self.clock_evidence.anchors_without_observations += 1;
                     }
                 }
+                events::ValidatedEvent::Route {
+                    target_id,
+                    epoch,
+                    available,
+                } => {
+                    if let Some(evidence) = route_epochs.get_mut(&(target_id, epoch)) {
+                        evidence.record_report(event.monotonic_ns, available);
+                    } else {
+                        self.route_evidence.reports_without_observations += 1;
+                    }
+                }
                 events::ValidatedEvent::Other => {}
             }
         }
         self.clock_evidence.observed_segments = clock_segments.into_values().collect();
+        self.route_evidence.observed_epochs = route_epochs.into_values().collect();
         self.gaps.sort_by(|a, b| {
             (&a.target_id, a.first_sequence).cmp(&(&b.target_id, b.first_sequence))
         });

@@ -83,8 +83,15 @@ pub struct Gap {
 struct Route {
     target_id: String,
     epoch: u64,
-    route: Option<RouteInfo>,
+    #[serde(default, deserialize_with = "present_route")]
+    route: Option<Option<RouteInfo>>,
     route_available: Option<bool>,
+}
+
+fn present_route<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<Option<RouteInfo>>, D::Error> {
+    Option::<RouteInfo>::deserialize(deserializer).map(Some)
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -116,6 +123,11 @@ pub(super) enum ValidatedEvent {
     ClockAnchor {
         segment_id: u64,
         uncertainty_ns: u64,
+    },
+    Route {
+        target_id: String,
+        epoch: u64,
+        available: Option<bool>,
     },
     Gap(Gap),
     SessionEnd(EndCoverage),
@@ -149,12 +161,23 @@ impl Event {
                 )?;
                 require(
                     if redacted {
-                        route.route.is_none() && route.route_available.is_some()
+                        route.route.as_ref().is_none_or(Option::is_none)
+                            && route.route_available.is_some()
                     } else {
                         route.route_available.is_none()
                     },
                     "route redaction contradicts bundle",
                 )?;
+                let available = if redacted {
+                    route.route_available
+                } else {
+                    route.route.map(|details| details.is_some())
+                };
+                return Ok(ValidatedEvent::Route {
+                    target_id: route.target_id,
+                    epoch: route.epoch,
+                    available,
+                });
             }
             Kind::RouteChangeNotification => {
                 let notification: Notification = parse(&self.data)?;
