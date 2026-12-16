@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — preserve original events for strict validation
+
+- Validate stored session events without first collapsing duplicate JSON fields.
+
 ## Unreleased — validate stored session states
 
 - Restrict history to known state labels and refuse exports when a stored state cannot be interpreted.

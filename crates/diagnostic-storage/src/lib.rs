@@ -87,6 +87,13 @@ pub struct SessionInspection {
     pub end_coverage: Option<EndCoverage>,
 }
 
+#[derive(serde::Serialize)]
+struct ExportEvent<'a, T> {
+    data: T,
+    kind: &'a str,
+    monotonic_ns: u64,
+}
+
 struct ExportByteLimit<'a> {
     writer: &'a mut dyn Write,
     remaining: usize,
@@ -638,21 +645,35 @@ impl Store {
                     "stored event exceeds export size limit".into(),
                 ));
             };
-            let value = serde_json::from_str(&json)
-                .map_err(|_| StorageError::Invalid("invalid stored event payload".into()))?;
-            let (kind, value) = if include_sensitive {
-                (kind, value)
-            } else {
-                export_events::redact(kind, value, ns, &header.config)?
-            };
+            let invalid_payload = |_| StorageError::Invalid("invalid stored event payload".into());
             if !first {
                 write!(out, ",")?;
             }
             first = false;
-            serde_json::to_writer(
-                &mut *out,
-                &serde_json::json!({"monotonic_ns":ns,"kind":kind,"data":value}),
-            )?;
+            if include_sensitive {
+                // Keep the original object fields visible to strict replay.
+                let data: &serde_json::value::RawValue =
+                    serde_json::from_str(&json).map_err(invalid_payload)?;
+                serde_json::to_writer(
+                    &mut *out,
+                    &ExportEvent {
+                        data,
+                        kind: &kind,
+                        monotonic_ns: ns,
+                    },
+                )?;
+            } else {
+                let value = serde_json::from_str(&json).map_err(invalid_payload)?;
+                let (kind, data) = export_events::redact(kind, value, ns, &header.config)?;
+                serde_json::to_writer(
+                    &mut *out,
+                    &ExportEvent {
+                        data,
+                        kind: &kind,
+                        monotonic_ns: ns,
+                    },
+                )?;
+            }
         }
         writeln!(out, "]}}")?;
         snapshot.commit()?;
@@ -1233,6 +1254,59 @@ mod tests {
             store.header(session).unwrap_err().to_string(),
             "session has expired and retention cleanup is in progress"
         );
+    }
+
+    #[test]
+    fn stored_session_check_rejects_duplicate_fields_in_original_event() {
+        let store = Store::memory().unwrap();
+        let h = header();
+        let session = &h.session_id;
+        store.create_session(&h, 1).unwrap();
+        store
+            .event(
+                session,
+                0,
+                "capability",
+                &serde_json::json!({
+                    "route_notifications":"unavailable",
+                    "fallback":"per-destination lookup"
+                }),
+            )
+            .unwrap();
+        assert_eq!(store.inspect_session(session).unwrap().event_count, 1);
+
+        let stored = r#"{"route_notifications":"unavailable","fallback":"untrusted-canary","fallback":"per-destination lookup"}"#;
+        store
+            .connection
+            .execute("UPDATE events SET json=?1", [stored])
+            .unwrap();
+        let result = store.inspect_session(session);
+        assert!(
+            matches!(
+                result,
+                Err(StorageError::ReplayValidation(RecordingError::Invalid(
+                    "invalid event payload"
+                )))
+            ),
+            "the strict inspection must see the original duplicate fields"
+        );
+
+        let mut ordinary = Vec::new();
+        store.export_json(session, &mut ordinary, true).unwrap();
+        assert!(std::str::from_utf8(&ordinary).unwrap().contains(stored));
+        assert!(Recording::from_bytes(&ordinary).is_err());
+
+        let directory = test_temp::directory(
+            &std::env::temp_dir().canonicalize().unwrap(),
+            "nd-event-verification-",
+        )
+        .unwrap();
+        let output = directory.join("refused.json");
+        let result = store.export_file(session, &output, FileFormat::VerifiedJson, true);
+        let entries = std::fs::read_dir(&directory).unwrap().count();
+        std::fs::remove_dir(&directory).unwrap();
+        assert!(matches!(result, Err(StorageError::ReplayValidation(_))));
+        assert_eq!(entries, 0);
     }
 
     #[test]
