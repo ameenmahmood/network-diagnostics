@@ -1,7 +1,10 @@
 //! Pure deterministic summaries of validated recordings; never launches probes.
 use crate::{
     anomaly::{LatencySpikes, SPIKE_DETECTION_VERSION, summarize_latency_spikes},
-    statistics::{LateDispatchCounts, Summary, p95_ns_to_ms, summarize_quality_views},
+    statistics::{
+        LateDispatchCounts, SkippedObservationReasons, Summary, p95_ns_to_ms,
+        summarize_quality_views,
+    },
 };
 use diagnostic_model::{
     Outcome, ProbeObservation, Provenance, SendState,
@@ -64,6 +67,7 @@ pub struct TargetCoverage {
     pub api_submitted_observations: usize,
     pub api_submission_failed_observations: usize,
     pub api_not_attempted_observations: usize,
+    pub skipped_observation_reasons: Option<SkippedObservationReasons>,
     pub explicit_gap_slots: u64,
     pub gap_evidence: Option<GapEvidence>,
     pub timed_echo_invocations: usize,
@@ -348,6 +352,7 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
                 api_submitted_observations: submissions.submitted,
                 api_submission_failed_observations: submissions.submission_failed,
                 api_not_attempted_observations: submissions.not_attempted,
+                skipped_observation_reasons: submissions.skipped_reasons,
                 explicit_gap_slots,
                 gap_evidence,
                 timed_echo_invocations: timing.timed_echo_invocations,

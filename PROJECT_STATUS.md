@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Show recorded reasons for skipped probes
+
+Branch `codex/report-recorded-skip-reasons` counts two fixed labels plus unknown reasons for recorded skipped observations with no echo API attempt. Local summaries and sensitive replay can show the recognized labels. Redacted recordings keep the v1 fields and report unknown reasons. The CLI regression covers both export modes, an older ambiguous label, untrusted free text and an unrelated reply carrying a recognized label.
+
+Local Windows verification passed 139 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. The preceding [loopback verification PR #74](https://github.com/ameenmahmood/network-diagnostics/pull/74) was pushed at `4b1b320beff747c2d2bd679201cb9831b7eb107d`. See the [per-target report](docs/RECORDING_REPLAY.md#sampling-and-per-target-coverage). Physical faults remain outside the evidence from these synthetic and localhost sessions.
+
 ## Check stored and replayed coverage on Windows loopback
 
 Branch `codex/verify-native-session-snapshots` checks one completed localhost recording through `storage check-session`, verified redacted export and replay. The opt-in Windows test compares both record counts and the reconciled coverage window, tests refusal to replace the export and checks that the source database bytes stay the same.

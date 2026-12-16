@@ -1,7 +1,7 @@
 //! Offline export → bounded loader → deterministic replay, synthetic data only.
 use diagnostic_model::{
-    MonitorConfig, Outcome, ProbeObservation, Provenance, RouteInfo, SendState, SessionHeader,
-    recording::Recording,
+    ECHO_LAUNCH_BUDGET_REASON, MonitorConfig, Outcome, ProbeObservation, Provenance, RouteInfo,
+    SendState, SessionHeader, WORKER_CAPACITY_REASON, recording::Recording,
 };
 use diagnostic_storage::Store;
 use serde_json::{Value, json};
@@ -530,6 +530,10 @@ fn actual_exports_round_trip_and_replay_never_echoes_sensitive_metadata() {
         assert_eq!(parsed["coverage"]["stop_reason"], "duration");
         assert_eq!(parsed["coverage"]["actual_end_ns"], 5_000_000_000u64);
         assert_eq!(
+            parsed["target_coverage"][0]["skipped_observation_reasons"],
+            Value::Null
+        );
+        assert_eq!(
             parsed["groups"][0]["raw"]["longest_timeout_streak_window"],
             json!({"first_scheduled_due_ns": 2_000_000_000u64, "last_scheduled_due_ns": 2_000_000_000u64})
         );
@@ -537,6 +541,81 @@ fn actual_exports_round_trip_and_replay_never_echoes_sensitive_metadata() {
     }
     assert_eq!(summaries[0], summaries[1]);
     assert!(!fixture.root.join("untouched-runtime").exists());
+}
+
+#[test]
+fn skipped_observations_report_fixed_reasons_and_preserve_redaction() {
+    const CANARY: &str = "private-unknown-skip-text";
+    let fixture = Fixture::new();
+    let seed = fixture.store();
+    let session = "synthetic-source";
+    let active = fixture.root.join("skip-runtime");
+    let mut store = Store::open(&active.join("NetworkDiagnostic/data").join(DB)).unwrap();
+    store
+        .create_session(&seed.header(session).unwrap(), 1)
+        .unwrap();
+    let mut samples = seed.observations(session, "t0").unwrap();
+    for (sample, reason) in samples.iter_mut().zip([
+        ECHO_LAUNCH_BUDGET_REASON,
+        WORKER_CAPACITY_REASON,
+        "worker_concurrency_or_storage_unavailable",
+        CANARY,
+    ]) {
+        sample.outcome = Outcome::Skipped;
+        sample.send_state = SendState::NotAttempted;
+        sample.dispatched_ns = None;
+        sample.api_rtt_ms = None;
+        sample.reason = Some(reason.into());
+    }
+    samples[4].reason = Some(WORKER_CAPACITY_REASON.into());
+    store.write_batch(session, &samples).unwrap();
+    store.finish(session, "completed").unwrap();
+    let summary = String::from_utf8(cli_ok(
+        cli(&active).args(["summary", session]).output().unwrap(),
+    ))
+    .unwrap();
+    assert!(summary.contains(
+        "recorded skipped observations echo_launch_budget=1, worker_capacity=1, unknown_reason=2"
+    ));
+    assert!(!summary.contains(CANARY));
+
+    for (sensitive, expected) in [
+        (
+            true,
+            json!({"echo_launch_budget":1,"worker_capacity":1,"unknown_reason":2}),
+        ),
+        (
+            false,
+            json!({"echo_launch_budget":0,"worker_capacity":0,"unknown_reason":4}),
+        ),
+    ] {
+        let input = fixture.root.join(format!("skip-{sensitive}.json"));
+        store
+            .export_file(
+                session,
+                &input,
+                diagnostic_storage::FileFormat::VerifiedJson,
+                sensitive,
+            )
+            .unwrap();
+        if !sensitive {
+            let exported: Value = serde_json::from_slice(&fs::read(&input).unwrap()).unwrap();
+            assert!(
+                exported["observations"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|sample| sample["reason"].is_null())
+            );
+        }
+        let output = String::from_utf8(cli_ok(fixture.run(&input))).unwrap();
+        assert!(!output.contains(CANARY));
+        let report: Value = serde_json::from_str(&output).unwrap();
+        let coverage = &report["target_coverage"][0];
+        assert_eq!(coverage["api_not_attempted_observations"], 4);
+        assert_eq!(coverage["explicit_gap_slots"], 0);
+        assert_eq!(coverage["skipped_observation_reasons"], expected);
+    }
 }
 
 #[test]
@@ -625,13 +704,13 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
     let expected_targets = json!([
         {"target_id": "t0", "expected_due_slots": 2, "recorded_observations": 2,
          "api_submitted_observations": 2, "api_submission_failed_observations": 0,
-         "api_not_attempted_observations": 0, "explicit_gap_slots": 0,
+         "api_not_attempted_observations": 0, "skipped_observation_reasons": null, "explicit_gap_slots": 0,
          "gap_evidence": null,
          "timed_echo_invocations": 2, "dispatch_lateness_p95_ms": 0.0,
          "late_dispatches": {"invocations": 0, "without_recorded_impairment_flag": 0}},
         {"target_id": "t1", "expected_due_slots": 2, "recorded_observations": 0,
          "api_submitted_observations": 0, "api_submission_failed_observations": 0,
-         "api_not_attempted_observations": 0, "explicit_gap_slots": 2,
+         "api_not_attempted_observations": 0, "skipped_observation_reasons": null, "explicit_gap_slots": 2,
          "gap_evidence": {"collector_wake_gap_slots": 2, "route_lookup_pending_slots": 0,
             "session_end_collection_gap_slots": 0,
             "longest_range": {"reason": "collector_wake_gap", "slots": 2,
@@ -639,7 +718,7 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
          "timed_echo_invocations": 0, "dispatch_lateness_p95_ms": null, "late_dispatches": null},
         {"target_id": "t2", "expected_due_slots": 2, "recorded_observations": 1,
          "api_submitted_observations": 0, "api_submission_failed_observations": 0,
-         "api_not_attempted_observations": 1, "explicit_gap_slots": 1,
+         "api_not_attempted_observations": 1, "skipped_observation_reasons": null, "explicit_gap_slots": 1,
          "gap_evidence": {"collector_wake_gap_slots": 0, "route_lookup_pending_slots": 1,
             "session_end_collection_gap_slots": 0,
             "longest_range": {"reason": "route_lookup_pending", "slots": 1,
