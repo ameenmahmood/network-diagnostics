@@ -812,15 +812,24 @@ fn verified_export_publishes_only_after_bounded_replay_accepts_the_snapshot() {
             .unwrap()
     };
     let baseline = fs::read(&database).unwrap();
-    let inspect = || {
+    let inspect = |id: &str| {
         cli(&runtime)
-            .args(["storage", "check-session", session])
+            .args(["storage", "check-session", id])
             .output()
             .unwrap()
     };
-    let inspected = cli_ok(inspect());
+    let missing = inspect("private-nonexistent-session");
+    assert!(!missing.status.success());
+    let report: Value = serde_json::from_slice(&missing.stdout).unwrap();
+    assert_eq!(report["status"], "missing");
+    assert_eq!(report["reason"], "session_not_found");
+    assert!(!String::from_utf8_lossy(&missing.stdout).contains("private-"));
+    assert!(!String::from_utf8_lossy(&missing.stderr).contains("private-"));
+
+    let inspected = cli_ok(inspect(session));
     let report: Value = serde_json::from_slice(&inspected).unwrap();
     assert_eq!(report["format_version"], 1);
+    assert_eq!(report["status"], "passed");
     assert_eq!(report["state"], "completed");
     assert_eq!(report["target_count"], 1);
     assert_eq!(report["observation_count"], 5);
@@ -843,12 +852,13 @@ fn verified_export_publishes_only_after_bounded_replay_accepts_the_snapshot() {
         &json!({"target_id":"t0","first_sequence":4,"count":1,"reason":"session_end_collection_gap"}))
         .unwrap();
     drop(store);
-    let failed_inspection = inspect();
+    let failed_inspection = inspect(session);
     assert!(!failed_inspection.status.success());
-    assert!(failed_inspection.stdout.is_empty());
-    assert!(
-        String::from_utf8_lossy(&failed_inspection.stderr).contains("gap overlaps an observation")
-    );
+    let report: Value = serde_json::from_slice(&failed_inspection.stdout).unwrap();
+    assert_eq!(report["status"], "invalid");
+    assert_eq!(report["reason"], "replay_rejected");
+    assert_eq!(report["detail"], "gap overlaps an observation");
+    assert!(report.get("end_coverage").is_none());
     let refused = fixture.root.join("refused.json");
     let result = export(&refused, &["--verify-replay"]);
     assert!(!result.status.success());

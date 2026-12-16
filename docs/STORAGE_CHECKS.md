@@ -34,7 +34,9 @@ Live checks use ordinary read-only WAL access and can run while the application 
 
 `storage check-session SESSION_ID` opens the local database read-only and checks one selected session using the strict replay loader. It reads a consistent snapshot, bounds its in-memory recording to 64 MiB and checks the original stored fields. It prints the observed state, target and record counts, and independently reconciled end coverage when the source has a terminal record. Sessions without one show `end_coverage: null`. Input identities and free text stay out of the report.
 
-A missing, malformed, inconsistent or oversized session returns an error. This in-memory check establishes format and record consistency for the selected snapshot. The database-level check reports schema and SQLite readability. [Recording validation and limits](RECORDING_REPLAY.md#accepted-format-and-limits).
+A successful report has `status: passed` and exits zero. Failures print a fixed `status` and `reason` and exit nonzero. The statuses are `missing` for an absent session, `invalid` for rejected records, `inconclusive` when the serialized snapshot exceeds the replay byte limit, and `unavailable` when the database cannot open, a read fails or retention cleanup is underway. A database open failure includes the structured `database_check` result. A failed replay invariant can include a fixed `detail` without input values. Failed reports omit coverage and counts.
+
+This in-memory check establishes format and record consistency for the selected snapshot. The database-level check reports schema and SQLite readability. [Recording validation and limits](RECORDING_REPLAY.md#accepted-format-and-limits).
 
 An unexpected stored session state appears as `unknown` in history. Inspection and export require a recognized recording state. A session undergoing retention cleanup reports that status in history and cannot be inspected or exported.
 

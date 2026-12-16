@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand, ValueEnum};
-use diagnostic_model::{MonitorConfig, StoragePolicy};
+use diagnostic_model::{MonitorConfig, StoragePolicy, recording::RecordingError};
 use diagnostic_storage::{BackupPrunePolicy, StorageError, Store};
 use std::{
     io::{self, BufWriter, Write},
@@ -200,6 +200,49 @@ fn storage_open_error(path: &std::path::Path) -> diagnostic_storage::StorageErro
     }
     diagnostic_storage::StorageError::Validation(report)
 }
+
+fn check_stored_session(path: &std::path::Path, session: &str) -> AppResult<()> {
+    let result = Store::open_readonly(path)
+        .map_err(|_| storage_open_error(path))
+        .and_then(|store| store.inspect_session(session));
+    match result {
+        Ok(inspection) => {
+            let mut report = serde_json::to_value(inspection)?;
+            report["status"] = "passed".into();
+            println!("{}", serde_json::to_string_pretty(&report)?);
+            Ok(())
+        }
+        Err(error) => {
+            use serde_json::json;
+            let (status, reason, detail) = match &error {
+                StorageError::SessionNotFound => ("missing", "session_not_found", None),
+                StorageError::SessionPurging => ("unavailable", "retention_cleanup", None),
+                StorageError::Validation(_) => ("unavailable", "database_open_failed", None),
+                StorageError::ReplayValidation(RecordingError::TooLarge) => {
+                    ("inconclusive", "replay_byte_limit", None)
+                }
+                StorageError::ReplayValidation(RecordingError::Invalid(reason)) => {
+                    ("invalid", "replay_rejected", Some(*reason))
+                }
+                StorageError::ReplayValidation(RecordingError::Json { .. }) => {
+                    ("invalid", "replay_rejected", None)
+                }
+                StorageError::Invalid(_) => ("invalid", "invalid_stored_data", None),
+                _ => ("unavailable", "inspection_failed", None),
+            };
+            let mut report = json!({"format_version": 1, "status": status, "reason": reason});
+            if let Some(detail) = detail {
+                report["detail"] = detail.into();
+            }
+            if let StorageError::Validation(database) = error {
+                report["database_check"] = serde_json::to_value(database)?;
+            }
+            println!("{}", serde_json::to_string_pretty(&report)?);
+            Err("stored session validation did not pass; see structured check result".into())
+        }
+    }
+}
+
 fn storage_command(command: StorageCommand) -> AppResult<()> {
     let path = runtime_directory()?.join("data/sessions.sqlite");
     if matches!(command, StorageCommand::Check) {
@@ -213,12 +256,7 @@ fn storage_command(command: StorageCommand) -> AppResult<()> {
         return Ok(());
     }
     if let StorageCommand::CheckSession { ref session } = command {
-        let store = Store::open_readonly(&path).map_err(|_| storage_open_error(&path))?;
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&store.inspect_session(session)?)?
-        );
-        return Ok(());
+        return check_stored_session(&path, session);
     }
     if let StorageCommand::Backups { command } = command {
         if matches!(command, BackupCommand::List) {

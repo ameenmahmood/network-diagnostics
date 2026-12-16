@@ -44,6 +44,10 @@ pub enum StorageError {
     Io(#[from] std::io::Error),
     #[error("export failed replay validation: {0}")]
     ReplayValidation(#[from] RecordingError),
+    #[error("session was not found")]
+    SessionNotFound,
+    #[error("session has expired and retention cleanup is in progress")]
+    SessionPurging,
     #[error("{0}")]
     Invalid(String),
     #[error("storage validation did not establish readability: {0:?}")]
@@ -509,16 +513,12 @@ impl Store {
              FROM sessions WHERE id=?1",
             params![session, MAX_SESSION_HEADER_BYTES as i64],
             |row| Ok((row.get(0)?, row.get(1)?)),
-        )?;
+        ).optional()?.ok_or(StorageError::SessionNotFound)?;
         let state = match state.as_deref() {
             Some("running") => RecordedState::Running,
             Some("completed") => RecordedState::Completed,
             Some("interrupted") => RecordedState::Interrupted,
-            Some("purging") => {
-                return Err(StorageError::Invalid(
-                    "session has expired and retention cleanup is in progress".into(),
-                ));
-            }
+            Some("purging") => return Err(StorageError::SessionPurging),
             _ => return Err(StorageError::Invalid("invalid stored session state".into())),
         };
         let json =
