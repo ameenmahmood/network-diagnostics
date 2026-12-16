@@ -71,7 +71,7 @@ Replay validates the whole recording before emitting JSON. Analysis retains the 
 
 `longest_joint_timeout_streak` gives the slot count and first and last scheduled due times for the longest run where both targets timed out. Missing or excluded slots, replies, and changes in either route epoch or the shared clock segment break a streak. Ties keep the earliest run. The value is null if there were no paired timeouts. The window locates samples on the timeline and leaves outage duration unknown.
 
-Matching refers to the scheduled slot. Actual invocation times can differ, and the selected routes can change or share infrastructure. Joint ICMP timeouts leave both the location of the problem and application packet loss unresolved.
+Matching refers to the scheduled slot. `dispatch_separation.p95_ms` gives the nearest-rank 95th percentile of the absolute difference between the two recorded echo API invocation times across joint eligible slots. `both_timeouts_p95_ms` applies the same calculation to slots where both timed out. A percentile is null when its sample set is empty. These times describe the collector and leave wire timing unknown. Joint ICMP timeouts leave both the location of the problem and application packet loss unresolved.
 
 ## Replay latency spike evidence
 

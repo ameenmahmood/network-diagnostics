@@ -1,7 +1,7 @@
 //! Pure deterministic summaries of validated recordings; never launches probes.
 use crate::{
     anomaly::{LatencySpikes, SPIKE_DETECTION_VERSION, summarize_latency_spikes},
-    statistics::{Summary, summarize},
+    statistics::{Summary, p95_ns_to_ms, summarize},
 };
 use diagnostic_model::{
     Outcome, ProbeObservation, Provenance, SendState,
@@ -72,6 +72,13 @@ pub struct TimeoutComparison {
     pub joint_eligible_slots: u64,
     pub excluded_slots: ExcludedPairSlots,
     pub outcomes: Option<PairedOutcomes>,
+    pub dispatch_separation: PairDispatchSeparation,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PairDispatchSeparation {
+    pub p95_ms: Option<f64>,
+    pub both_timeouts_p95_ms: Option<f64>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -115,27 +122,30 @@ pub enum Coverage {
     },
 }
 
-fn eligible_timeout(observation: &ProbeObservation) -> Option<bool> {
+fn eligible_invocation(observation: &ProbeObservation) -> Option<(bool, u64)> {
     if observation.send_state != SendState::ApiSubmitted {
         return None;
     }
-    match observation.outcome {
-        Outcome::Reply => Some(false),
-        Outcome::Timeout => Some(true),
-        _ => None,
-    }
+    let timed_out = match observation.outcome {
+        Outcome::Reply => false,
+        Outcome::Timeout => true,
+        _ => return None,
+    };
+    Some((timed_out, observation.dispatched_ns?))
 }
 
 fn paired_outcomes(
     first: &[ProbeObservation],
     second: &[ProbeObservation],
     expected_due_slots: Option<u64>,
-) -> (PairedOutcomes, ExcludedPairSlots) {
+) -> (PairedOutcomes, ExcludedPairSlots, PairDispatchSeparation) {
     let first_count = first.len() as u64;
     let mut first = first.iter().peekable();
     let mut second = second.iter().peekable();
     let mut outcomes = PairedOutcomes::default();
     let mut excluded = ExcludedPairSlots::default();
+    let mut separation_ns = Vec::new();
+    let mut joint_timeout_separation_ns = Vec::new();
     let mut previous_timeout: Option<(&ProbeObservation, &ProbeObservation)> = None;
     let mut streak = JointTimeoutStreak::default();
     while let (Some(&a), Some(&b)) = (first.peek(), second.peek()) {
@@ -159,12 +169,21 @@ fn paired_outcomes(
                     excluded.scheduling_impaired += 1;
                     continue;
                 }
-                match (eligible_timeout(a), eligible_timeout(b)) {
-                    (Some(false), Some(false)) => outcomes.both_replied += 1,
-                    (Some(true), Some(false)) => outcomes.first_only_timed_out += 1,
-                    (Some(false), Some(true)) => outcomes.second_only_timed_out += 1,
-                    (Some(true), Some(true)) => {
+                let (Some((a_timed_out, a_dispatch)), Some((b_timed_out, b_dispatch))) =
+                    (eligible_invocation(a), eligible_invocation(b))
+                else {
+                    excluded.other_outcome += 1;
+                    continue;
+                };
+                let separation = a_dispatch.abs_diff(b_dispatch);
+                separation_ns.push(separation);
+                match (a_timed_out, b_timed_out) {
+                    (false, false) => outcomes.both_replied += 1,
+                    (true, false) => outcomes.first_only_timed_out += 1,
+                    (false, true) => outcomes.second_only_timed_out += 1,
+                    (true, true) => {
                         outcomes.both_timed_out += 1;
+                        joint_timeout_separation_ns.push(separation);
                         let contiguous = previous_timeout.is_some_and(|(prior_a, prior_b)| {
                             prior_a.sequence + 1 == a.sequence
                                 && prior_a.segment_id == a.segment_id
@@ -185,7 +204,6 @@ fn paired_outcomes(
                         }
                         previous_timeout = Some((a, b));
                     }
-                    _ => excluded.other_outcome += 1,
                 }
             }
         }
@@ -195,7 +213,11 @@ fn paired_outcomes(
     // Reconciled coverage bounds the union of the two targets' recorded slots.
     excluded.neither_recorded =
         expected_due_slots.map(|slots| slots - first_count - excluded.second_only_recorded);
-    (outcomes, excluded)
+    let separation = PairDispatchSeparation {
+        p95_ms: p95_ns_to_ms(&mut separation_ns),
+        both_timeouts_p95_ms: p95_ns_to_ms(&mut joint_timeout_separation_ns),
+    };
+    (outcomes, excluded, separation)
 }
 
 pub fn analyze(recording: &Recording) -> Report<'_> {
@@ -276,7 +298,8 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
     let mut timeout_comparisons = Vec::new();
     for (index, (first_id, first, _)) in targets.iter().enumerate() {
         for (second_id, second, _) in &targets[index + 1..] {
-            let (outcomes, excluded_slots) = paired_outcomes(first, second, expected_due_slots);
+            let (outcomes, excluded_slots, dispatch_separation) =
+                paired_outcomes(first, second, expected_due_slots);
             let joint_eligible_slots = outcomes.both_replied
                 + outcomes.first_only_timed_out
                 + outcomes.second_only_timed_out
@@ -287,6 +310,7 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
                 joint_eligible_slots,
                 excluded_slots,
                 outcomes: (joint_eligible_slots > 0).then_some(outcomes),
+                dispatch_separation,
             });
         }
     }
@@ -324,7 +348,7 @@ mod tests {
             .map(|sequence| observation(sequence, None))
             .into();
         let mut second = first.clone();
-        let (outcomes, _) = paired_outcomes(&first, &second, None);
+        let (outcomes, _, _) = paired_outcomes(&first, &second, None);
         let longest = outcomes.longest_joint_timeout_streak.unwrap();
         assert_eq!(longest.slots, 3);
         assert_eq!(longest.first_scheduled_due_ns, 3_000_000_000);
@@ -333,7 +357,7 @@ mod tests {
         for item in &mut second[3..] {
             item.route_epoch = 1;
         }
-        let (outcomes, _) = paired_outcomes(&first, &second, None);
+        let (outcomes, _, _) = paired_outcomes(&first, &second, None);
         let longest = outcomes.longest_joint_timeout_streak.unwrap();
         assert_eq!(longest.slots, 2);
         assert_eq!(longest.first_scheduled_due_ns, 0);
@@ -345,9 +369,9 @@ mod tests {
         for item in &mut second[3..] {
             item.scheduling_impaired = true;
         }
-        let (outcomes, _) = paired_outcomes(&first[..2], &second[..2], None);
+        let (outcomes, _, _) = paired_outcomes(&first[..2], &second[..2], None);
         assert_eq!(outcomes.longest_joint_timeout_streak.unwrap().slots, 1);
-        let (outcomes, _) = paired_outcomes(&first[3..], &second[3..], None);
+        let (outcomes, _, _) = paired_outcomes(&first[3..], &second[3..], None);
         assert!(outcomes.longest_joint_timeout_streak.is_none());
     }
 }

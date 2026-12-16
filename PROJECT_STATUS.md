@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Paired echo invocation timing
+
+Branch `codex/show-paired-dispatch-separation` reports p95 separation between two recorded echo API invocations. It evaluates all eligible slots and the subset where both observations timed out. An empty population produces null. [Replay timing contract](docs/RECORDING_REPLAY.md#paired-icmp-timeout-evidence).
+
+The CLI fixture exercises unequal dispatch times in both directions, a separate joint-timeout percentile, excluded clock and scheduling rows, and unavailable pair timing. Local checks passed 119 ordinary Windows Rust tests, three native loopback checks, isolated Ctrl+C smoke, the debug build, strict Clippy, formatting and documentation. The verified parent [joint timeout streak PR #47](https://github.com/ameenmahmood/network-diagnostics/pull/47) merged as `911a6234b68d89bfe21a8567ff17eea7ca188a7c`. The reviewed change `723a9985464e7e756ca605118dac9b8f80d74ba7` was pushed with a matching head and clean tree. Next, expose redacted clock anchor coverage alongside the segment IDs.
+
 ## Joint timeout streak timing
 
 Branch `codex/locate-joint-timeout-streaks` reports the longest run of consecutive paired timeouts with its first and last due times. Gaps, ineligible samples, path changes and clock boundaries break consecutive runs. [Replay evidence](docs/RECORDING_REPLAY.md#paired-icmp-timeout-evidence).
