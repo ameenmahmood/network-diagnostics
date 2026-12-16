@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — borrow replay event payloads
+
+- Read deferred event payloads from the existing bounded input buffer instead of copying each payload before strict decoding.
+
 ## Unreleased — verify JSON before publication
 
 - Add `export --verify-replay` for bounded JSON compatibility and consistency checks before publishing the file.

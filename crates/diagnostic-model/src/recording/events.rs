@@ -3,10 +3,11 @@ use crate::{ClockAnchor, RouteInfo, StoragePolicy};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Event {
+pub(super) struct Event<'input> {
     pub monotonic_ns: u64,
     kind: Kind,
-    data: Box<RawValue>,
+    #[serde(borrow)]
+    data: &'input RawValue,
 }
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -148,13 +149,13 @@ pub(super) enum ValidatedEvent {
     Other,
 }
 
-impl Event {
+impl Event<'_> {
     pub(super) fn validate(&self, redacted: bool, targets: usize) -> Result<ValidatedEvent> {
         // Parse into strict DTOs directly from raw JSON. Duplicate/unknown fields
         // remain detectable, including inside nested data; no Value intermediary.
         match self.kind {
             Kind::ClockAnchor => {
-                let anchor: ClockAnchor = parse(&self.data)?;
+                let anchor: ClockAnchor = parse(self.data)?;
                 require(
                     anchor.monotonic_ns == self.monotonic_ns
                         && anchor.utc_unix_ns <= i64::MAX as u64
@@ -168,7 +169,7 @@ impl Event {
                 });
             }
             Kind::Route => {
-                let route: Route = parse(&self.data)?;
+                let route: Route = parse(self.data)?;
                 require(
                     target(&route.target_id, targets) && route.epoch <= i64::MAX as u64,
                     "invalid route reference",
@@ -193,14 +194,14 @@ impl Event {
                 });
             }
             Kind::RouteChangeNotification => {
-                let notification: Notification = parse(&self.data)?;
+                let notification: Notification = parse(self.data)?;
                 require(
                     text(&notification.refresh, 128),
                     "invalid route notification",
                 )?;
             }
             Kind::Capability => {
-                let capability: Capability = parse(&self.data)?;
+                let capability: Capability = parse(self.data)?;
                 require(
                     capability.route_notifications == "unavailable"
                         && text(&capability.fallback, 256)
@@ -213,7 +214,7 @@ impl Event {
                 )?;
             }
             Kind::Anomaly => {
-                let anomaly: Anomaly = parse(&self.data)?;
+                let anomaly: Anomaly = parse(self.data)?;
                 require(
                     target(&anomaly.target_id, targets)
                         && anomaly.sequence < 86_400
@@ -223,7 +224,7 @@ impl Event {
                 )?;
             }
             Kind::SkippedRange => {
-                let gap: Gap = parse(&self.data)?;
+                let gap: Gap = parse(self.data)?;
                 require(
                     target(&gap.target_id, targets)
                         && gap.first_sequence <= self.monotonic_ns / 1_000_000_000,
@@ -232,7 +233,7 @@ impl Event {
                 return Ok(ValidatedEvent::Gap(gap));
             }
             Kind::SessionEnd => {
-                let end: EndCoverage = parse(&self.data)?;
+                let end: EndCoverage = parse(self.data)?;
                 require(
                     end.actual_end_ns == self.monotonic_ns,
                     "invalid session end",
@@ -240,13 +241,13 @@ impl Event {
                 return Ok(ValidatedEvent::SessionEnd(end));
             }
             Kind::StoragePolicy => {
-                let policy: StoragePolicy = parse(&self.data)?;
+                let policy: StoragePolicy = parse(self.data)?;
                 policy
                     .validate()
                     .map_err(|_| RecordingError::Invalid("invalid recorded storage policy"))?;
             }
             Kind::RedactedEvent => {
-                let data: Redacted = parse(&self.data)?;
+                let data: Redacted = parse(self.data)?;
                 require(
                     redacted && data.details_redacted,
                     "invalid redacted event marker",

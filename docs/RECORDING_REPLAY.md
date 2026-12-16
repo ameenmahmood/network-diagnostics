@@ -33,6 +33,8 @@ Add `--verify-replay` to a JSON `export` command to check compatibility before p
 
 Strict typed decoding retains duplicate-field detection, including inside event payloads. Events use the existing serde_json `raw_value` feature to defer payload parsing until the known kind and size can be checked; raw text is then decoded into strict typed contracts, never executed or copied into console output. Error messages give bounded fixed reasons or JSON line/column rather than reflecting attacker-supplied field names/values. A depth scan precedes deferred parsing. [Serde strict containers](https://serde.rs/container-attrs.html), [serde_json RawValue](https://docs.rs/serde_json/latest/serde_json/value/struct.RawValue.html), [JSON end validation and recursion limits](https://docs.rs/serde_json/latest/serde_json/struct.Deserializer.html).
 
+Deferred event payloads borrow the bounded input buffer during validation. Replay releases the buffer before analysis. The [matched synthetic experiment](RESOURCE_MEASUREMENTS.md#borrowed-replay-event-payloads) checks the memory effect and report stability.
+
 ## Integrity and interpretation
 
 Validate target membership, unique target/sequence identity, schedule-aligned due times, dispatch/completion order, API submission/outcome consistency, and non-regressing per-target clock/route ordering. Normalize observations by target and scheduled sequence. Skipped ranges must be positive, disjoint, within the schedule/event time and not overlap observations.

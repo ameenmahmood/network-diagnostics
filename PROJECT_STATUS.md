@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Borrowed event payloads during replay validation
+
+Branch `codex/borrow-replay-event-payloads` uses borrowed raw payloads in the existing deferred parser. The retained typed evidence and replay report stay independent of the input buffer. Twelve matched release runs produced identical reports across dense recordings, extended event text and the exact 64 MiB boundary. Sampled private memory fell on the first two fixtures. Peak commit remained close. See [resource measurements](docs/RESOURCE_MEASUREMENTS.md#borrowed-replay-event-payloads).
+
+Local Windows verification passed 130 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, release compilation, strict Clippy, formatting and documentation. The baseline [replay-verified export PR #61](https://github.com/ameenmahmood/network-diagnostics/pull/61) merged as `0f3efc7d1f99334d286dc003675ff6a1eb223c52`. Validation now keeps the bounded buffer alive until its borrowed payloads are consumed. Native monitoring overhead and generalized peak-memory gains remain unverified.
+
 ## Verify JSON exports before publication
 
 Branch `codex/verify-recording-before-export` adds `export --verify-replay`. It applies the replay byte limit during the write and checks the temporary file with the strict loader before publishing. The focused CLI test compares an accepted file byte for byte with ordinary export and verifies that an overlapping gap leaves no destination or temporary file. See [replay limits and export verification](docs/RECORDING_REPLAY.md#accepted-format-and-limits).
