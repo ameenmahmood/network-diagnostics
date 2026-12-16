@@ -112,12 +112,18 @@ struct Redacted {
     details_redacted: bool,
 }
 
+pub(super) enum ValidatedEvent {
+    ClockAnchor {
+        segment_id: u64,
+        uncertainty_ns: u64,
+    },
+    Gap(Gap),
+    SessionEnd(EndCoverage),
+    Other,
+}
+
 impl Event {
-    pub(super) fn validate(
-        &self,
-        redacted: bool,
-        targets: usize,
-    ) -> Result<(Option<EndCoverage>, Option<Gap>)> {
+    pub(super) fn validate(&self, redacted: bool, targets: usize) -> Result<ValidatedEvent> {
         // Parse into strict DTOs directly from raw JSON. Duplicate/unknown fields
         // remain detectable, including inside nested data; no Value intermediary.
         match self.kind {
@@ -130,6 +136,10 @@ impl Event {
                         && text(&anchor.reason, 128),
                     "invalid clock anchor",
                 )?;
+                return Ok(ValidatedEvent::ClockAnchor {
+                    segment_id: anchor.segment_id,
+                    uncertainty_ns: anchor.uncertainty_ns,
+                });
             }
             Kind::Route => {
                 let route: Route = parse(&self.data)?;
@@ -189,7 +199,7 @@ impl Event {
                         && gap.first_sequence <= self.monotonic_ns / 1_000_000_000,
                     "invalid skipped range",
                 )?;
-                return Ok((None, Some(gap)));
+                return Ok(ValidatedEvent::Gap(gap));
             }
             Kind::SessionEnd => {
                 let end: EndCoverage = parse(&self.data)?;
@@ -197,7 +207,7 @@ impl Event {
                     end.actual_end_ns == self.monotonic_ns,
                     "invalid session end",
                 )?;
-                return Ok((Some(end), None));
+                return Ok(ValidatedEvent::SessionEnd(end));
             }
             Kind::StoragePolicy => {
                 let policy: StoragePolicy = parse(&self.data)?;
@@ -213,6 +223,6 @@ impl Event {
                 )?;
             }
         }
-        Ok((None, None))
+        Ok(ValidatedEvent::Other)
     }
 }
