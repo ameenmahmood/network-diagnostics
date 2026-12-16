@@ -1,5 +1,7 @@
 //! Local single-writer storage with transactional batches and explicit status.
-use diagnostic_model::recording::{EndCoverage, MAX_RECORDING_BYTES, Recording, RecordingError};
+use diagnostic_model::recording::{
+    EndCoverage, MAX_EVENT_BYTES, MAX_RECORDING_BYTES, Recording, RecordingError,
+};
 use diagnostic_model::{ClockAnchor, ProbeObservation, RouteInfo, SessionHeader};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
@@ -23,6 +25,7 @@ pub use backups::{
 pub use space::{SPACE_FLOOR_BYTES, SpaceStatus};
 pub use validation::{CheckReason, CheckStatus, ValidationReport, check_database};
 pub const DATABASE_SCHEMA_VERSION: u32 = 2;
+const MAX_EVENT_KIND_BYTES: usize = 64;
 const BASE_SCHEMA:&str="CREATE TABLE sessions(id TEXT PRIMARY KEY, created_ns INTEGER NOT NULL, state TEXT NOT NULL, header TEXT NOT NULL);
 CREATE TABLE observations(session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, target_id TEXT NOT NULL, segment INTEGER NOT NULL, epoch INTEGER NOT NULL, sequence INTEGER NOT NULL, completed_ns INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(session_id,target_id,segment,sequence));
 CREATE TABLE events(id INTEGER PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, monotonic_ns INTEGER NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL);
@@ -289,7 +292,7 @@ impl Store {
         value: &impl serde::Serialize,
     ) -> Result<()> {
         let json = serde_json::to_string(value)?;
-        if json.len() > 64 * 1024 {
+        if kind.len() > MAX_EVENT_KIND_BYTES || json.len() > MAX_EVENT_BYTES {
             return Err(StorageError::Invalid("event exceeds size limit".into()));
         }
         connection.execute(
@@ -449,11 +452,10 @@ impl Store {
         &self,
         session: &str,
     ) -> Result<Option<diagnostic_model::recording::EndCoverage>> {
-        use diagnostic_model::recording::{EndCoverage, MAX_EVENT_BYTES};
         let invalid = || StorageError::Invalid("invalid final coverage record".into());
         let mut statement = self.connection.prepare(
             "SELECT sessions.state, events.monotonic_ns,
-                    CASE WHEN length(CAST(events.json AS BLOB)) <= ?2 THEN events.json END
+                    CASE WHEN octet_length(events.json) <= ?2 THEN events.json END
              FROM events JOIN sessions ON sessions.id = events.session_id
              WHERE events.session_id = ?1 AND events.kind = 'session_end' LIMIT 2",
         )?;
@@ -536,15 +538,27 @@ impl Store {
         }
         write!(out, "],\"events\":[")?;
         first = true;
-        let mut statement = self.connection.prepare("SELECT monotonic_ns,kind,json FROM events WHERE session_id=?1 ORDER BY monotonic_ns,id")?;
-        for row in statement.query_map([session], |row| {
-            Ok((
-                read_integer(row, 0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-            ))
-        })? {
-            let (ns, kind, json) = row?;
+        let mut statement = self.connection.prepare(
+            "SELECT monotonic_ns,
+                    CASE WHEN octet_length(kind) <= ?2 THEN kind END,
+                    CASE WHEN octet_length(json) <= ?3 THEN json END
+             FROM events WHERE session_id=?1 ORDER BY monotonic_ns,id",
+        )?;
+        let mut events = statement.query(params![
+            session,
+            MAX_EVENT_KIND_BYTES as i64,
+            MAX_EVENT_BYTES as i64
+        ])?;
+        while let Some(row) = events.next()? {
+            let ns = read_integer(row, 0)?;
+            let (Some(kind), Some(json)) = (
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ) else {
+                return Err(StorageError::Invalid(
+                    "stored event exceeds export size limit".into(),
+                ));
+            };
             let value = serde_json::from_str(&json)
                 .map_err(|_| StorageError::Invalid("invalid stored event payload".into()))?;
             let (kind, value) = if include_sensitive {
@@ -975,6 +989,39 @@ mod tests {
             Err(StorageError::Invalid(_))
         ));
         assert!(store.observations(&h.session_id, "t0").unwrap().is_empty());
+    }
+
+    #[test]
+    fn stored_event_export_bounds_utf8_bytes_before_parsing() {
+        let store = Store::memory().unwrap();
+        let h = header();
+        let session = &h.session_id;
+        store.create_session(&h, 1).unwrap();
+        store.finish(session, "interrupted").unwrap();
+        let exact = "é".repeat((MAX_EVENT_BYTES - 2) / 2);
+        let kind = "x".repeat(MAX_EVENT_KIND_BYTES);
+        store
+            .event(session, 0, &kind, &serde_json::Value::String(exact.clone()))
+            .unwrap();
+        let mut valid = Vec::new();
+        store.export_json(session, &mut valid, false).unwrap();
+        Recording::from_reader(valid.as_slice()).unwrap();
+
+        for (kind, payload) in [
+            (kind.clone(), format!("\"{exact}x\"")),
+            (format!("{kind}x"), "{}".to_owned()),
+        ] {
+            store
+                .connection
+                .execute("UPDATE events SET kind=?1, json=?2", params![kind, payload])
+                .unwrap();
+            for sensitive in [false, true] {
+                let error = store
+                    .export_json(session, &mut Vec::new(), sensitive)
+                    .unwrap_err();
+                assert_eq!(error.to_string(), "stored event exceeds export size limit");
+            }
+        }
     }
 
     #[test]

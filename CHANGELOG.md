@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — bound stored event reads during export
+
+- Apply event kind and payload byte limits before retrieving stored event text for JSON export.
+
 ## Unreleased — reuse unimpaired RTT statistics
 
 - Reuse the raw summary for groups with no impairment flags and sort RTT samples in place.
