@@ -45,6 +45,8 @@ The report omits original session IDs, endpoints, route/device details, platform
 
 Default exports keep clock anchor times and uncertainty with fixed reason labels. Unrecognized reason or capability fallback text becomes `redacted`. Route notifications keep the supported refresh label. Provisional anomalies keep the target and sequence, a recognized kind and, for a spike event, its parsed numeric threshold and provisional flag. Unrecognized notifications and anomalies use the generic redacted event marker.
 
+Default exports keep only typed scheduler gap, end-window and retention policy fields. Extra fields are removed. Unreadable policy values become a generic marker. An invalid stored gap or terminal window stops publication, because silently removing it could misrepresent the session's coverage. Replay still reconciles the complete set of gaps and observations.
+
 ## Sampling and per-target coverage
 
 Report version `icmp-summary-v2` adds `sampling` and `target_coverage`. The sampling object gives the configured duration in seconds, interval in milliseconds and timeout in milliseconds. Use `coverage.horizon_ns` for the recorded scheduler window when final coverage is available. The planned duration includes any portion after an early stop.

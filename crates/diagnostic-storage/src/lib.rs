@@ -474,14 +474,13 @@ impl Store {
     ) -> Result<()> {
         let snapshot = self.connection.unchecked_transaction()?;
         let header = self.header(session)?;
-        let target_count = header.config.targets.len();
         let state: String = self.connection.query_row(
             "SELECT state FROM sessions WHERE id=?1",
             [session],
             |row| row.get(0),
         )?;
         let metadata = if include_sensitive {
-            serde_json::to_value(header)?
+            serde_json::to_value(&header)?
         } else {
             serde_json::json!({"schema_version":header.schema_version,"session_id":header.session_id,"provenance":header.provenance,"platform":header.platform,"collector_version":header.collector_version,"target_count":header.config.targets.len(),"interval_ms":header.config.interval_ms,"timeout_ms":header.config.timeout_ms,"duration_seconds":header.config.duration_seconds})
         };
@@ -526,7 +525,7 @@ impl Store {
             let (kind, value) = if include_sensitive {
                 (kind, value)
             } else {
-                export_events::redact(kind, value, target_count)
+                export_events::redact(kind, value, ns, &header.config)?
             };
             if !first {
                 write!(out, ",")?;

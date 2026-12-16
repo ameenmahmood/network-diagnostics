@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Typed coverage fields in default exports
+
+Branch `codex/validate-shareable-coverage-fields` projects skipped ranges, terminal coverage and storage policy into their existing typed fields. Unknown extras are removed. Invalid coverage records stop publication and leave any earlier export intact. The synthetic export test preserves a known missing slot, verifies it with strict replay and checks cleanup after an unsafe record. See [recording redaction rules](docs/RECORDING_REPLAY.md#integrity-and-interpretation).
+
+Local Windows verification passed 128 ordinary Rust tests, three native loopback cases, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. This builds on [event redaction PR #58](https://github.com/ameenmahmood/network-diagnostics/pull/58) at verified remote head `8fd5572922a1e787a47cb786486c7aeab797b21e`. Next, check identifying header values and provide a way to verify an export before publication.
+
 ## Restrict free text in default event exports
 
 Branch `codex/project-redacted-event-fields` gives clock anchors, capability data, route notifications and provisional anomalies explicit shareable payloads. It keeps recognized labels, numeric fields and valid references. Unrecognized details get a fixed redaction label or generic marker. The sensitive export keeps the stored data. See [recording redaction rules](docs/RECORDING_REPLAY.md#integrity-and-interpretation).

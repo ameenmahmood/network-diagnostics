@@ -70,7 +70,7 @@ impl EndCoverage {
         )
     }
 }
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Gap {
     pub target_id: String,
