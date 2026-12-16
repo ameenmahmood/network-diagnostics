@@ -91,8 +91,8 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
         output.emit(WriteMessage::Event(0,"capability".into(),serde_json::json!({"route_notifications":"unavailable","reason":error.to_string(),"fallback":"per-destination route lookup before probes"})));
     }
     let mut tasks = JoinSet::<Worker>::new();
-    let mut tick = tokio::time::interval(Duration::from_millis(20));
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let wake = tokio::time::sleep_until(tokio::time::Instant::from_std(origin));
+    tokio::pin!(wake);
     tokio::pin!(stop_signal);
     let mut stop = false;
     let mut fatal = None;
@@ -170,7 +170,7 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
                     }
                 }
             }
-            _=tick.tick(),if !stop=>{
+            _=&mut wake,if !stop=>{
                 let before=elapsed(origin);
                 match utc() {
                     Err(error)=>{fatal=Some(error.to_string());stop=true;reason="collector_error";}
@@ -199,6 +199,9 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
                                 tasks.spawn_blocking(move||{let result=backend.route(target);observation.completed_ns=elapsed(origin);Worker::Route(index,observation,result)});
                             }
                         }
+                        let next_wake_ns = schedule.next_wake_ns(now, duration_ns);
+                        let next_wake = origin + Duration::from_nanos(next_wake_ns);
+                        wake.as_mut().reset(tokio::time::Instant::from_std(next_wake));
                     }
                 }
             }

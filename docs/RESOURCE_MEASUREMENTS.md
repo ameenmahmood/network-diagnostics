@@ -184,3 +184,15 @@ On 2026-12-14, the same release binary on Windows build 26300 saved and replayed
 The count was 110 throughout seconds 30–90. It reached an observed peak of 120 before returning to 110 and ended with 30 seconds at 112. This run shows periods of stability and a net increase of two handles from second 30 to the final window. The cause of those changes and stability over longer durations remain open.
 
 A separate [collector handle audit](ROUTE_SHUTDOWN.md#windows-collector-handle-audit) found two two-handle steps after the first two echoes, in both IPv4-first and IPv6-first order. Later echoes held at the new count. The relationship to the recorder's later step and observed peak remains unverified.
+
+### Scheduled wakeups
+
+Two release runs per build used baseline, candidate, candidate, baseline order with 15-second IPv4 and IPv6 loopback sessions at one probe per second per target. The baseline used a 20 ms polling timer. The candidate woke for the next due probe, one-second health sample or stop deadline. All four runs replayed 30 replies and complete coverage.
+
+| Measure | Baseline | Candidate |
+| --- | --- | --- |
+| Process CPU seconds | 0.0625, 0.1406 | 0.1094, 0.0938 |
+| Dispatch lateness p95 ms | 13.17, 111.11 | 15.02, 11.02 |
+| Scheduling impairment flags | 0, 2 | 0, 0 |
+
+CPU readings overlapped. One baseline run had two impairment flags. The short local series leaves the cause of that run's extra dispatch lateness and the effect on long-run overhead unresolved.
