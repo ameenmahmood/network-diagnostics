@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Verify JSON exports before publication
+
+Branch `codex/verify-recording-before-export` adds `export --verify-replay`. It applies the replay byte limit during the write and checks the temporary file with the strict loader before publishing. The focused CLI test compares an accepted file byte for byte with ordinary export and verifies that an overlapping gap leaves no destination or temporary file. See [replay limits and export verification](docs/RECORDING_REPLAY.md#accepted-format-and-limits).
+
+Local Windows verification passed 130 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. The parent [header privacy PR #60](https://github.com/ameenmahmood/network-diagnostics/pull/60) was pushed at `a5ded632511f91a06312d735633ad68641d225be`. [Typed coverage PR #59](https://github.com/ameenmahmood/network-diagnostics/pull/59) merged as `16bf26ddc32a34f49017a222c917367c5fb8236f`. Replay verification establishes structural and coverage consistency. Data authenticity and external network behavior remain outside its evidence.
+
 ## Session header privacy in default exports
 
 Branch `codex/redact-export-header-identities` replaces the stored identifier with a file-local label. The default header keeps known platform labels and three-part numeric collector versions. Other values are unknown. The numeric timing, source provenance and sensitive-header contract are preserved. See [recording redaction rules](docs/RECORDING_REPLAY.md#integrity-and-interpretation).
