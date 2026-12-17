@@ -55,6 +55,9 @@ enum Command {
     Replay {
         #[arg(long)]
         input: PathBuf,
+        /// Write one line of JSON for pipelines and file output.
+        #[arg(long)]
+        compact: bool,
     },
     /// Save a local export. Default JSON redacts IP/device/interface identities.
     Export {
@@ -625,7 +628,7 @@ async fn run(cli: Cli) -> AppResult<()> {
         }
         Command::Storage { command } => storage_command(command)?,
         Command::Summary { session } => store()?.read_snapshot(|store| summary(store, &session))?,
-        Command::Replay { input } => {
+        Command::Replay { input, compact } => {
             let file = std::fs::File::open(input)?;
             if !file.metadata()?.is_file() {
                 return Err("replay input must be a regular JSON file".into());
@@ -633,7 +636,11 @@ async fn run(cli: Cli) -> AppResult<()> {
             let recording = diagnostic_model::recording::Recording::from_reader(file)?;
             let report = diagnostic_core::replay::analyze(&recording);
             let mut output = BufWriter::new(io::stdout().lock());
-            serde_json::to_writer_pretty(&mut output, &report)?;
+            if compact {
+                serde_json::to_writer(&mut output, &report)?;
+            } else {
+                serde_json::to_writer_pretty(&mut output, &report)?;
+            }
             output.write_all(b"\n")?;
             output.flush()?;
         }

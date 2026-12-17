@@ -524,6 +524,17 @@ fn actual_exports_round_trip_and_replay_never_echoes_sensitive_metadata() {
             assert!(!text.contains(seeded));
         }
         let parsed: Value = serde_json::from_str(&text).unwrap();
+        let compact = cli_ok(
+            cli(&fixture.root.join("untouched-runtime"))
+                .args(["replay", "--compact", "--input"])
+                .arg(&input)
+                .output()
+                .unwrap(),
+        );
+        assert!(compact.ends_with(b"\n"));
+        assert_eq!(compact.iter().filter(|&&byte| byte == b'\n').count(), 1);
+        assert!(compact.len() < text.len());
+        assert_eq!(serde_json::from_slice::<Value>(&compact).unwrap(), parsed);
         assert_eq!(parsed["provenance"], "replay");
         assert_eq!(parsed["reported_source_provenance"], "synthetic");
         assert_eq!(parsed["coverage"]["full_configured_duration"], true);
