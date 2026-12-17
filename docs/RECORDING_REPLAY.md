@@ -57,7 +57,7 @@ The report omits original session IDs, endpoints, route/device details, platform
 
 Default exports keep clock anchor times and uncertainty with fixed reason labels. Unrecognized reason or capability fallback text becomes `redacted`. Route notifications keep the supported refresh label. Provisional anomalies keep the target and sequence, a recognized kind and, for a spike event, its parsed numeric threshold and provisional flag. Unrecognized notifications and anomalies use the generic redacted event marker.
 
-Default exports keep only typed scheduler gap, end-window and retention policy fields. Extra fields are removed. Unreadable policy values become a generic marker. An invalid stored gap or terminal window stops publication, because silently removing it could misrepresent the session's coverage. Replay still reconciles the complete set of gaps and observations.
+Default exports keep only typed scheduler gap, end-window and retention policy fields. Extra fields are removed. Repeated retained fields are invalid even when their last value would pass validation. Unreadable policy values become a generic marker. An invalid stored gap or terminal window stops publication, because silently removing it could misrepresent the session's coverage. Replay still reconciles the complete set of gaps and observations.
 
 The default export uses a file-local `redacted-session` label in place of the stored session ID. Known platform labels and three-part numeric collector versions remain available as provenance. Other platform and version values appear as `unknown`. The sensitive export keeps the stored header and the replay loader still reads existing v1 exports.
 
