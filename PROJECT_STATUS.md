@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Return structured session inspection outcomes
+
+Branch `codex/structured-session-inspection` adds a status to `storage check-session` and reports fixed failure reasons on standard output with a nonzero exit status. The CLI tests check valid and inconsistent snapshots, an absent session in an existing runtime, and an absent database without creating runtime artifacts. Original session IDs and imported text stay out of diagnostics.
+
+Local Windows verification passed 142 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. The preceding [coverage validation PR #78](https://github.com/ameenmahmood/network-diagnostics/pull/78) was pushed at `b5cbbc8f4aef90d627b3d45653c5466b00c951fd`. See the [session result contract](docs/STORAGE_CHECKS.md#check-one-stored-session).
+
 ## Reject duplicate stored coverage fields
 
 Branch `codex/reject-ambiguous-coverage-fields` checks the original fields used to produce redacted scheduler coverage. A repeated retained field makes a skipped range or terminal window invalid before publication. Unrelated fields are still omitted. The synthetic test covers duplicate counts, including an escaped spelling of the same field name, and reproduced the earlier last-value behavior.

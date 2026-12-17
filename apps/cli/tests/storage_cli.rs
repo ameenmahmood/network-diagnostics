@@ -29,6 +29,12 @@ fn storage_commands_persist_validate_and_respect_writer_lock() {
         serde_json::from_slice::<serde_json::Value>(&missing.stdout).unwrap()["status"],
         "missing"
     );
+    let missing_session = run(&root, &["storage", "check-session", "synthetic-session"]);
+    assert!(!missing_session.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&missing_session.stdout).unwrap();
+    assert_eq!(report["status"], "unavailable");
+    assert_eq!(report["reason"], "database_open_failed");
+    assert_eq!(report["database_check"]["status"], "missing");
     assert!(run(&root, &["storage", "backups", "list"]).status.success());
     assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
     for args in [

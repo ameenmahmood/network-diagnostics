@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — structured stored-session checks
+
+- Include a machine-readable status in session inspection and report fixed failure reasons for unreadable, missing, inconsistent or oversized recordings.
+
 ## Unreleased — reject ambiguous stored coverage
 
 - Refuse redacted export when a stored skipped range or terminal coverage record repeats a required field.
