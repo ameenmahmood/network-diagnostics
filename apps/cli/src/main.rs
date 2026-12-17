@@ -89,6 +89,10 @@ enum StorageCommand {
     CheckSession {
         session: String,
     },
+    /// View one stored session's clock anchors. Output includes precise UTC times.
+    ClockAnchors {
+        session: String,
+    },
     /// Inspect or explicitly prune closed safety backups while idle.
     Backups {
         #[command(subcommand)]
@@ -261,6 +265,18 @@ fn storage_command(command: StorageCommand) -> AppResult<()> {
     if let StorageCommand::CheckSession { ref session } = command {
         return check_stored_session(&path, session);
     }
+    if let StorageCommand::ClockAnchors { ref session } = command {
+        let store = Store::open_readonly(&path).map_err(|_| storage_open_error(&path))?;
+        let anchors = store.clock_anchors(session)?;
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "format_version": 1,
+                "clock_anchors": anchors
+            }))?
+        );
+        return Ok(());
+    }
     if let StorageCommand::Backups { command } = command {
         if matches!(command, BackupCommand::List) {
             println!(
@@ -370,6 +386,7 @@ fn storage_command(command: StorageCommand) -> AppResult<()> {
         StorageCommand::Status
         | StorageCommand::Check
         | StorageCommand::CheckSession { .. }
+        | StorageCommand::ClockAnchors { .. }
         | StorageCommand::Backups { .. } => {
             unreachable!()
         }
