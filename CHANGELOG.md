@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — verify a snapshot during recorder finalization
+
+- Cover an export that reads while the recorder commits its final observation and coverage.
+
 ## Unreleased — measure bounded stored-session inspection
 
 - Extend the offline release harness to check original stored-session counts and coverage at three fixture sizes.

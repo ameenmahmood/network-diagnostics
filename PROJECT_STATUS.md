@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Verify export during final session commit
+
+Branch `codex/verify-active-session-read-snapshot` tests an actual read-only SQLite export while another connection commits a final observation, terminal window and completed state. The export consistently captures the earlier running state and one observation. The next stored-session check sees both observations and the committed end record. An active reader deferred the final checkpoint while the writer's commit remained available in WAL.
+
+Local Windows verification passed 143 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 21 Python contracts, strict Clippy, formatting and documentation. The preceding [resource harness PR #80](https://github.com/ameenmahmood/network-diagnostics/pull/80) was pushed at `1ce2f54812d8851dd926b60f551918ca83ccbd24`. This test coordinates the transition in a synthetic database and measures no writer throughput.
+
 ## Measure stored-session inspection across fixture sizes
 
 Branch `codex/measure-session-inspection-boundaries` adds nine release child contracts to the bounded synthetic harness. All 47 contracts passed, including three stored-session checks each at 1,024, 16,384 and 131,072 observations. Inputs were unchanged, the exact replay byte boundary behaved as expected, and the report retained 403,507,848 synthetic bytes outside the source tree. See the [session inspection measurements](docs/RESOURCE_MEASUREMENTS.md#stored-session-inspection).

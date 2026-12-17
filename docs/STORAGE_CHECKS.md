@@ -42,6 +42,8 @@ An unexpected stored session state appears as `unknown` in history. Inspection a
 
 Inspection passes the original event JSON to the strict loader. A duplicated field in a typed event can fail the check even when the last copy of that field is valid. A verified sensitive export applies the same check before publication.
 
+A synthetic two-connection test commits the final observation and terminal coverage after export reads the session header. The running snapshot contains only the earlier observation, and a later session check sees the completed state and reconciles both observations. The checkpoint can defer while the snapshot is active.
+
 ## Backups and pruning
 
 `storage backups list` inspects sibling copies independently of the main database, including when the main file is damaged or absent. Missing parent directories yield an empty inventory without creation; denied or failed directory reads remain errors. Each entry now contains a structured `inspection` result. The old ambiguous `invalid` label is replaced by `corrupt`, `inconsistent`, `unsupported` or `unavailable`; `not_checked` carries its specific limit/budget reason. Incomplete/unrecognized artifacts remain retained and counted.
