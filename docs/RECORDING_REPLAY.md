@@ -13,6 +13,8 @@ $nd = Join-Path $env:LOCALAPPDATA 'NetworkDiagnosticDev\target\release\network-d
 
 ## Accepted format and limits
 
+Replay checks the path type before opening the input and checks the opened handle before reading JSON. A stable Linux FIFO is refused before content open, which could otherwise wait for a writer. Symbolic links to regular files continue to work. Path resolution can race concurrent changes, and filesystem calls can still be delayed by storage. [Linux file open behavior](https://man7.org/linux/man-pages/man2/open.2.html), [Rust path metadata](https://doc.rust-lang.org/std/fs/fn.metadata.html).
+
 Accept one regular UTF-8 JSON file in the existing export shape: `redacted`, `state`, `header`, `observations`, `events`. Header telemetry schema must equal 1. Redacted headers contain a target count and probe timing; sensitive headers contain the original configuration. These representations cannot be mixed. Missing redacted addresses stay unknown; no placeholder IPs are invented. Known event kinds are clock anchor, route, route notification, capability, provisional anomaly, skipped range, session end, storage policy and the explicit redacted-event marker. Unknown event kinds/schemas/fields and duplicate object fields are rejected. CSV, archives and external references are unsupported.
 
 | Limit | Value |

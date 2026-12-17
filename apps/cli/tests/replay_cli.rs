@@ -475,6 +475,66 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn replay_rejects_a_directory_input_with_a_fixed_error() {
+    let fixture = Fixture::new();
+    let result = fixture.run(&fixture.root);
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&result.stderr)
+            .contains("replay input must be a regular JSON file")
+    );
+    assert!(!fixture.root.join("untouched-runtime").exists());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn replay_refuses_an_unopened_fifo_without_waiting_for_a_writer() {
+    use std::{
+        process::Stdio,
+        time::{Duration, Instant},
+    };
+    let fixture = Fixture::new();
+    let fifo = fixture.root.join("synthetic-pipe");
+    assert!(
+        Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let runtime = fixture.root.join("untouched-runtime");
+    let mut child = cli(&runtime)
+        .args(["replay", "--input"])
+        .arg(&fifo)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        if child.try_wait().unwrap().is_some() {
+            break;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("replay did not exit promptly for nonregular input");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let result = child.wait_with_output().unwrap();
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&result.stderr)
+            .contains("replay input must be a regular JSON file")
+    );
+    assert!(!runtime.exists());
+}
+
+#[test]
 fn actual_exports_round_trip_and_replay_never_echoes_sensitive_metadata() {
     let fixture = Fixture::new();
     let store = fixture.store();

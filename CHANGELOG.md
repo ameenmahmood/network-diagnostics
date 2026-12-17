@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — check replay input before opening
+
+- Reject directories and other nonregular replay inputs before opening them for content.
+
 ## Unreleased — compact replay reports
 
 - Add `replay --compact` to write the same report as a single JSON line.
