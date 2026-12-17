@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Offer compact replay JSON
+
+Branch `codex/compact-replay-json` adds `replay --compact` for piping or saving reports. Both forms contained the same values for synthetic redacted and sensitive recordings. On the 4,096-group fixture, the pretty report occupied 8,372,646 bytes and the compact report occupied 5,445,100 bytes. Input hashes matched, the runtime stayed absent, and a closed output pipe returned exit status 1.
+
+Local Windows verification passed 145 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 21 Python contracts, strict Clippy, formatting and documentation. The preceding [timeout interval PR #83](https://github.com/ameenmahmood/network-diagnostics/pull/83) was pushed at `964f14f7d12aaddeed9435544214a82ee1aa134e`. The size difference was measured on one synthetic report.
+
 ## Count replies next to timeout runs
 
 Branch `codex/report-timeout-run-boundaries` reports raw and quality-filtered per-target counts of timeout runs with adjacent replies. A synthetic recording verifies gaps, route and clock changes, scheduling impairment and local errors. The dense 4,096-group replay left prior report fields equal, preserved the input, and produced 8,372,646 bytes within the existing 8 MiB measurement bound.

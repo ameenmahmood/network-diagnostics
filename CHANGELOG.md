@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — compact replay reports
+
+- Add `replay --compact` to write the same report as a single JSON line.
+
 ## Unreleased — timeout run boundaries
 
 - Count timeout runs and adjacent replies per target in local summaries and replay.

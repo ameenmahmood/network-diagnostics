@@ -91,6 +91,8 @@ The input recording format remains v1. Consumers that check the analysis version
 
 Replay validates the whole recording before emitting JSON. Analysis retains the event count and derived coverage and gap records after validation releases the original event payloads. The CLI writes the report through a fixed-size output buffer and exits with an error if output cannot be completed. Consumers reading from a pipe or file should check the exit status before using the report.
 
+Use `replay --input PATH --compact` to write the same JSON values on one line with a final newline. The default remains indented for interactive inspection. The 4,096-group synthetic report used 5,445,100 bytes in compact form and 8,372,646 bytes in the default form.
+
 ## Recorded clock anchor coverage
 
 `clock_evidence.observed_segments` lists each segment represented by probe observations in ascending ID order. A row reports `anchor_count`, first and last anchor times in elapsed nanoseconds, and `max_anchor_uncertainty_ns` as recorded by the source. With no recorded anchors for a segment, the count is zero and the times and uncertainty are null. `anchors_without_observations` counts other anchors without giving them segment rows. The report groups anchors by their segment ID and preserves elapsed time. It omits UTC timestamps and anchor reason text. Matching an ID does not establish a wall-clock mapping or the reason for a segment boundary.
