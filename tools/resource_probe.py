@@ -22,6 +22,7 @@ MAX_OUTPUT_BYTES = 8 * MIB
 REPLAY_LIMIT = 64 * MIB
 TIMEOUT_SECONDS = 60
 SAMPLE_SECONDS = 0.01
+FIXTURE_SESSION = "synthetic-resource-v1"
 
 
 class MemoryCounters(ctypes.Structure):
@@ -236,6 +237,19 @@ def validate_result(root, result, kind, rows, expected_groups=4, expected_events
                      and value["reason"] == "budget_exhausted" and result["exit_code"] != 0))
         result["check_status"] = value["status"]
         result["check_reason"] = value["reason"]
+    elif kind == "check-session":
+        horizon = (rows // 4) * 1_000_000_000
+        valid = result["exit_code"] == 0 and value == {
+            "format_version": 1, "status": "passed", "state": "completed",
+            "target_count": 4, "observation_count": rows, "event_count": 1,
+            "end_coverage": {
+                "stop_reason": "duration", "stop_horizon_ns": horizon,
+                "actual_end_ns": horizon, "expected_slots_per_target": rows // 4,
+                "missing_due_slots": 0, "coverage_complete": True,
+            },
+        }
+        result["session_check_status"] = value["status"]
+        result["session_check_observations"] = value["observation_count"]
     else:
         entries = value["entries"]
         valid = (result["exit_code"] == 0 and len(entries) == 2
@@ -273,10 +287,10 @@ def main():
     parent.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(parent).free < 2 * 1024 * MIB:
         raise ValueError("experiment requires at least 2 GiB free space")
-    root = Path(tempfile.mkdtemp(prefix="synthetic-v2-", dir=parent))
+    root = Path(tempfile.mkdtemp(prefix="synthetic-v3-", dir=parent))
     binaries = {key: value.resolve(strict=True) for key, value in {
         "cli": args.cli, "fixture": args.fixture}.items()}
-    report = {"experiment_version": 2, "provenance": "synthetic",
+    report = {"experiment_version": 3, "provenance": "synthetic",
               "utc_started": datetime.now(timezone.utc).isoformat(),
               "binary_sha256": {key: digest(path) for key, path in binaries.items()},
               "sample_interval_seconds": SAMPLE_SECONDS, "cases": [], "fixtures": []}
@@ -305,6 +319,7 @@ def main():
         for attempt in range(repetitions):
             for kind, command in (
                 ("check", ["storage", "check"]),
+                ("check-session", ["storage", "check-session", FIXTURE_SESSION]),
                 ("replay", ["replay", "--input", str(recording)]),
                 ("inventory", ["storage", "backups", "list"]),
             ):

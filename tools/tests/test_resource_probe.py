@@ -72,6 +72,32 @@ class LoopbackPairs(unittest.TestCase):
 
 
 class ProbeContracts(unittest.TestCase):
+    def test_session_inspection_reconciles_fixture_counts_and_window(self):
+        case = {
+            "case": "check-session-4-0", "exit_code": 0, "timed_out": False,
+            "output_limited": False,
+        }
+        payload = {
+            "format_version": 1, "status": "passed", "state": "completed",
+            "target_count": 4, "observation_count": 4, "event_count": 1,
+            "end_coverage": {
+                "stop_reason": "duration", "stop_horizon_ns": 1_000_000_000,
+                "actual_end_ns": 1_000_000_000, "expected_slots_per_target": 1,
+                "missing_due_slots": 0, "coverage_complete": True,
+            },
+        }
+        with tempfile.TemporaryDirectory(prefix="synthetic-probe-test-") as directory:
+            root = Path(directory)
+            output = root / f"{case['case']}.stdout.json"
+            output.write_text(probe.json.dumps(payload), encoding="utf-8")
+            probe.validate_result(root, case, "check-session", 4)
+            self.assertTrue(case["contract_checked"])
+            self.assertEqual(case["session_check_observations"], 4)
+            payload["end_coverage"]["expected_slots_per_target"] = 2
+            output.write_text(probe.json.dumps(payload), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                probe.validate_result(root, case.copy(), "check-session", 4)
+
     def test_source_and_onedrive_are_refused_but_sibling_is_allowed(self):
         repository = Path(tempfile.gettempdir()) / "synthetic-source"
         with self.assertRaises(ValueError):

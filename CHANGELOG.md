@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — measure bounded stored-session inspection
+
+- Extend the offline release harness to check original stored-session counts and coverage at three fixture sizes.
+
 ## Unreleased — structured stored-session checks
 
 - Include a machine-readable status in session inspection and report fixed failure reasons for unreadable, missing, inconsistent or oversized recordings.
