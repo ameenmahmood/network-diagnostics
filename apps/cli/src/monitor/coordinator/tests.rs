@@ -442,6 +442,84 @@ impl ProbeBackend for Changing {
         Ok(reply(gate, deadline, Duration::ZERO))
     }
 }
+
+#[test]
+fn stop_cancels_route_work_queued_before_the_blocking_worker_starts() {
+    use std::{future::poll_fn, task::Poll};
+    use tokio::sync::oneshot;
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let (release, wait) = mpsc::sync_channel(1);
+        let (entered, started) = oneshot::channel();
+        let holder = tokio::task::spawn_blocking(move || {
+            entered.send(()).unwrap();
+            wait.recv_timeout(Duration::from_secs(5)).unwrap();
+        });
+        started.await.unwrap();
+
+        let mut config = config(10);
+        config.targets.truncate(1);
+        config.interval_ms = 60_000;
+        let backend = Arc::new(Changing {
+            calls: AtomicUsize::new(0),
+        });
+        let (sender, receiver) = sync_channel(4096);
+        let (stop, signal) = oneshot::channel();
+        let mut collect = Box::pin(collect_until(
+            &config,
+            &sender,
+            backend.clone(),
+            async move {
+                signal.await.unwrap();
+                Ok(())
+            },
+        ));
+
+        // Once the first wake produces the clock anchor, the due route worker is queued.
+        let initial = tokio::time::timeout(
+            Duration::from_secs(2),
+            poll_fn(|cx| {
+                assert!(collect.as_mut().poll(cx).is_pending());
+                match receiver.try_recv() {
+                    Ok(message) => Poll::Ready(message),
+                    Err(mpsc::TryRecvError::Empty) => Poll::Pending,
+                    Err(error) => panic!("{error}"),
+                }
+            }),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(&initial, WriteMessage::Event(_, kind, _) if kind == "clock_anchor"));
+        stop.send(()).unwrap();
+        // Let the coordinator process stop while the blocking worker is still occupied.
+        poll_fn(|cx| {
+            assert!(collect.as_mut().poll(cx).is_pending());
+            Poll::Ready(())
+        })
+        .await;
+        release.send(()).unwrap();
+        let end = tokio::time::timeout(Duration::from_secs(2), collect)
+            .await
+            .unwrap()
+            .unwrap();
+        holder.await.unwrap();
+        assert_eq!(backend.calls.load(Ordering::Acquire), 0);
+        assert_eq!(end.missing_slots, 0);
+        drop(sender);
+        let saved: Vec<_> = std::iter::once(initial).chain(receiver).collect();
+        let rows = samples(&saved);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].outcome, Outcome::Cancelled);
+        assert_eq!(rows[0].send_state, SendState::NotAttempted);
+        assert_replay(&config, &saved, "completed");
+    });
+}
+
 #[tokio::test]
 async fn reused_index_new_luid_changes_only_its_destination_epoch() {
     let (sender, receiver) = sync_channel(4096);

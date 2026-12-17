@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — cancel queued route lookups during stop
+
+- Check for stop or deadline expiry before a queued route worker calls the native lookup API.
+
 ## Unreleased — verify a snapshot during recorder finalization
 
 - Cover an export that reads while the recorder commits its final observation and coverage.
