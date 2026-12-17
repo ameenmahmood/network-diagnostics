@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — timeout run boundaries
+
+- Count timeout runs and adjacent replies per target in local summaries and replay.
+
 ## Unreleased — cancel queued route lookups during stop
 
 - Check for stop or deadline expiry before a queued route worker calls the native lookup API.
