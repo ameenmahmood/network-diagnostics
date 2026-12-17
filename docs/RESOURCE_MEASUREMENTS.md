@@ -18,11 +18,23 @@ python -B tools/resource_probe.py --cli "$release\network-diagnostic.exe" --fixt
 python -B -m unittest discover -s tools/tests -p test_resource_probe.py
 ```
 
-The Windows-only runner exclusively allocates a fresh directory under `%LOCALAPPDATA%\NetworkDiagnosticDev\resource-probes`, rejects source/OneDrive destinations and requires at least 2 GiB free space. Full v1 retained approximately 351 MiB; v2 retained approximately 374 MiB. Both use a 512 MiB checked artifact budget, 60-second per-child watchdog and 8 MiB checked output limit. These are cooperative checks, not kernel-enforced quotas or guarantees against blocked process creation/I/O. Runs are explicit; repeated runs retain additional directories. No automatic recursive cleanup or monitoring schedule is installed. Do not invoke the low-level fixture example against a real diagnostic directory; it refuses an existing output directory and caps rows at 131,072.
+The Windows-only runner exclusively allocates a fresh directory under `%LOCALAPPDATA%\NetworkDiagnosticDev\resource-probes`, rejects source/OneDrive destinations and requires at least 2 GiB free space. It uses a 512 MiB checked artifact budget, 60-second per-child watchdog and 8 MiB checked output limit. These are cooperative checks, not kernel-enforced quotas or guarantees against blocked process creation/I/O. Runs are explicit; repeated runs retain additional directories. No automatic recursive cleanup or monitoring schedule is installed. Do not invoke the low-level fixture example against a real diagnostic directory; it refuses an existing output directory and caps rows at 131,072.
 
 The fixture example uses the public Store API to create one four-target Synthetic session, write batches of at most 256 observations and a complete session-end event, checkpoint/close SQLite and publish a redacted JSON export. Reserved documentation addresses are synthetic configuration only; the generator cannot send probes. Two ordinary unmarked standalone copies are created per size and inspected as legacy copies; no backup marker/authenticity is forged and none is pruned.
 
 The size series measures three separate CLI processes per size/command: `storage check`, `replay` and `storage backups list`. It checks replay provenance/counts/coverage, typed check/inventory outcomes and SHA256 preservation of every generated input/copy. Valid trailing JSON whitespace pads the largest recording to exactly 64 MiB; three replays must succeed. One 64 MiB + 1-byte file must produce the fixed limit error. Both boundary inputs remain unchanged and replay creates no runtime directory. V1 has 34 checked child results including three fixture-generation processes. V2 adds a streaming dense recording generator and three dense replay processes for 38 checked results; generation timings are separate from read-command findings.
+
+## Stored-session inspection
+
+Harness v3 adds three `storage check-session` processes at each existing size. Each requires a successful structured result with four targets, the fixture's observation and event counts, and a complete terminal window. All 47 contracts passed on the Windows development machine. Source hashes and absent replay runtimes were preserved. The exact 64 MiB replay succeeded, the first excess byte was rejected, and the 4,096-group replay stayed within the existing output limit. The run retained 403,507,848 bytes of synthetic artifacts and reported zero native counter errors.
+
+| Observations | Observed inspection wall time | Highest observed OS peak commit |
+| --- | --- | --- |
+| 1,024 | 49–71 ms | 2.35 MiB |
+| 16,384 | 110–141 ms | 15.89 MiB |
+| 131,072 | 601–657 ms | 99.41 MiB |
+
+These are three fresh processes per size with warm-cache effects possible. The largest snapshot exercised serialization plus strict validation of the original stored fields. It leaves concurrent-writer behavior, other recording shapes and monitoring overhead open.
 
 ## Measurement semantics
 

@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Measure stored-session inspection across fixture sizes
+
+Branch `codex/measure-session-inspection-boundaries` adds nine release child contracts to the bounded synthetic harness. All 47 contracts passed, including three stored-session checks each at 1,024, 16,384 and 131,072 observations. Inputs were unchanged, the exact replay byte boundary behaved as expected, and the report retained 403,507,848 synthetic bytes outside the source tree. See the [session inspection measurements](docs/RESOURCE_MEASUREMENTS.md#stored-session-inspection).
+
+Local Windows formatting, strict Clippy, 142 ordinary Rust tests, 21 Python contracts and documentation passed. The preceding [structured session inspection PR #79](https://github.com/ameenmahmood/network-diagnostics/pull/79) was pushed at `036cb78fe597a749276373ed02f519d33cf741f2`. These release checks used closed synthetic databases.
+
 ## Return structured session inspection outcomes
 
 Branch `codex/structured-session-inspection` adds a status to `storage check-session` and reports fixed failure reasons on standard output with a nonzero exit status. The CLI tests check valid and inconsistent snapshots, an absent session in an existing runtime, and an absent database without creating runtime artifacts. Original session IDs and imported text stay out of diagnostics.
