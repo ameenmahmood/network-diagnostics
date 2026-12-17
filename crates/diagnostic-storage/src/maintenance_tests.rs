@@ -259,6 +259,77 @@ fn pinned_reader_defers_checkpoint_and_keeps_a_consistent_snapshot() {
 }
 
 #[test]
+fn export_snapshot_precedes_concurrent_final_batch_and_coverage() {
+    struct FinishOnFirstWrite<F> {
+        finish: Option<F>,
+        bytes: Vec<u8>,
+    }
+
+    impl<F: FnOnce()> Write for FinishOnFirstWrite<F> {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            if let Some(finish) = self.finish.take() {
+                finish();
+            }
+            self.bytes.write(bytes)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let fixture = Fixture::new();
+    let mut writer = Store::open(&fixture.path).unwrap();
+    let header = header();
+    let session = &header.session_id;
+    writer.create_session(&header, 1).unwrap();
+    let first = observation();
+    writer
+        .write_batch(session, std::slice::from_ref(&first))
+        .unwrap();
+    let tail = ProbeObservation {
+        sequence: 1,
+        scheduled_due_ns: 1_000_000_000,
+        dispatched_ns: Some(1_000_000_000),
+        completed_ns: 1_000_000_010,
+        ..first
+    };
+    let coverage = EndCoverage {
+        stop_reason: "user_stop".into(),
+        stop_horizon_ns: 2_000_000_000,
+        actual_end_ns: 2_000_000_000,
+        expected_slots_per_target: 2,
+        missing_due_slots: 0,
+        coverage_complete: true,
+    };
+    let reader = Store::open_readonly(&fixture.path).unwrap();
+    let mut output = FinishOnFirstWrite {
+        finish: Some(|| {
+            // The initial write comes after the reader selected the header and state.
+            writer
+                .finish_collection(session, &[tail], Some(&coverage), false)
+                .unwrap();
+        }),
+        bytes: Vec::new(),
+    };
+    reader.export_json(session, &mut output, true).unwrap();
+    assert!(output.finish.is_none());
+    let earlier = Recording::from_bytes(&output.bytes).unwrap();
+    assert_eq!(earlier.reported_state(), RecordedState::Running);
+    assert_eq!(earlier.observations().len(), 1);
+    assert_eq!(earlier.event_count(), 0);
+    assert!(earlier.end().is_none());
+
+    let later = reader.inspect_session(session).unwrap();
+    assert_eq!(later.state, RecordedState::Completed);
+    assert_eq!(later.observation_count, 2);
+    assert_eq!(later.event_count, 1);
+    let end = later.end_coverage.unwrap();
+    assert!(end.coverage_complete);
+    assert_eq!(end.expected_slots_per_target, 2);
+}
+
+#[test]
 fn legacy_compaction_cancellation_preserves_rows_and_removes_progress_hook() {
     let fixture = Fixture::new();
     fixture.legacy();
