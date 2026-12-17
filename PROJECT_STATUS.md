@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Validate original stored event fields
+
+Branch `codex/validate-original-stored-event-payloads` keeps the original bounded event JSON in sensitive exports and stored-session checks. The synthetic regression showed that normalizing it into a map previously hid a duplicate field from strict replay. Inspection now fails, and verified sensitive export leaves the intended destination and temporary files absent.
+
+Local Windows verification passed 141 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 20 Python contracts, strict Clippy, formatting and documentation. A targeted rerun also verified cleanup after refusal. The preceding [state validation PR #76](https://github.com/ameenmahmood/network-diagnostics/pull/76) was pushed at `ae098cc5a1b27fae4c4d9d782fd3fc5e5a65459b`. Default redacted export still projects shareable fields.
+
 ## Allowlist stored session states
 
 Branch `codex/validate-stored-session-states` restricts states read from SQLite. History shows `unknown` for an unexpected value. Session headers, storage inspection and both JSON export modes refuse it with a fixed error. The synthetic regression reproduced history echoing a malformed state and now checks the three recording states, retention cleanup, and error behavior before any export bytes are emitted.
