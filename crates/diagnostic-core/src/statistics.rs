@@ -95,6 +95,61 @@ pub struct TimeoutStreakWindow {
     pub last_scheduled_due_ns: u64,
 }
 
+#[derive(Debug, Default, serde::Serialize)]
+pub struct TimeoutRunBoundaries {
+    pub runs: u64,
+    pub preceded_by_adjacent_reply: u64,
+    pub followed_by_adjacent_reply: u64,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct TimeoutRunViews {
+    pub raw: Option<TimeoutRunBoundaries>,
+    pub quality_filtered: Option<TimeoutRunBoundaries>,
+}
+
+/// Count consecutive timeout runs and their directly observed reply boundaries.
+/// Input is one target in scheduled order, including any path or clock changes.
+pub fn timeout_run_views(observations: &[ProbeObservation]) -> TimeoutRunViews {
+    let count = |quality_filtered: bool| {
+        let mut previous: Option<&ProbeObservation> = None;
+        let mut result: Option<TimeoutRunBoundaries> = None;
+        for item in observations {
+            if (quality_filtered && item.scheduling_impaired)
+                || !matches!(item.outcome, Outcome::Reply | Outcome::Timeout)
+            {
+                previous = None;
+                continue;
+            }
+            let counts = result.get_or_insert_with(Default::default);
+            let preceding = previous
+                .filter(|prior| is_consecutive(prior, item))
+                .map(|prior| prior.outcome);
+            match (preceding, item.outcome) {
+                (Some(Outcome::Timeout), Outcome::Reply) => counts.followed_by_adjacent_reply += 1,
+                (prior, Outcome::Timeout) if prior != Some(Outcome::Timeout) => {
+                    counts.runs += 1;
+                    counts.preceded_by_adjacent_reply += u64::from(prior == Some(Outcome::Reply));
+                }
+                _ => {}
+            }
+            previous = Some(item);
+        }
+        result
+    };
+    TimeoutRunViews {
+        raw: count(false),
+        quality_filtered: count(true),
+    }
+}
+
+fn is_consecutive(previous: &ProbeObservation, item: &ProbeObservation) -> bool {
+    previous.target_id == item.target_id
+        && previous.segment_id == item.segment_id
+        && previous.route_epoch == item.route_epoch
+        && previous.sequence.checked_add(1) == Some(item.sequence)
+}
+
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 pub struct Summary {
     pub replies: u64,
@@ -148,12 +203,7 @@ pub fn summarize(observations: &[ProbeObservation], quality_filtered: bool) -> S
             prior = None;
             continue;
         }
-        let previous = prior.filter(|p| {
-            p.target_id == item.target_id
-                && p.segment_id == item.segment_id
-                && p.route_epoch == item.route_epoch
-                && p.sequence.checked_add(1) == Some(item.sequence)
-        });
+        let previous = prior.filter(|p| is_consecutive(p, item));
         prior = None;
         match item.outcome {
             Outcome::Reply => {

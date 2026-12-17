@@ -668,6 +668,86 @@ fn replay_separates_paths_and_preserves_legacy_gaps_and_quality_filtering() {
 }
 
 #[test]
+fn timeout_run_boundaries_require_adjacent_replies_on_the_same_path() {
+    let fixture = Fixture::new();
+    let seed = fixture.store();
+    let session = "synthetic-source";
+    let active = fixture.root.join("timeout-run-runtime");
+    let mut store = Store::open(&active.join("NetworkDiagnostic/data").join(DB)).unwrap();
+    let mut header = seed.header(session).unwrap();
+    header.config.duration_seconds = 14;
+    store.create_session(&header, 1).unwrap();
+    let template = seed.observations(session, "t0").unwrap().remove(0);
+    let samples: Vec<_> = [
+        (0, Outcome::Reply, 0, 0, false),
+        (1, Outcome::Timeout, 0, 0, false),
+        (2, Outcome::Timeout, 0, 0, true),
+        (3, Outcome::Reply, 0, 0, false),
+        (4, Outcome::Timeout, 0, 0, false),
+        (5, Outcome::Timeout, 1, 0, false),
+        (6, Outcome::Reply, 1, 0, false),
+        (8, Outcome::Timeout, 1, 0, false),
+        (9, Outcome::LocalError, 1, 0, false),
+        (10, Outcome::Timeout, 1, 1, false),
+        (11, Outcome::Reply, 1, 1, true),
+        (12, Outcome::Timeout, 1, 1, false),
+        (13, Outcome::Reply, 1, 2, false),
+    ]
+    .into_iter()
+    .map(
+        |(sequence, outcome, route_epoch, segment_id, scheduling_impaired)| {
+            let due = sequence * 1_000_000_000;
+            let dispatched = outcome != Outcome::LocalError;
+            ProbeObservation {
+                sequence,
+                route_epoch,
+                segment_id,
+                scheduled_due_ns: due,
+                dispatched_ns: dispatched.then_some(due),
+                completed_ns: due + 100,
+                outcome,
+                api_rtt_ms: (outcome == Outcome::Reply).then_some(10.0),
+                send_state: if dispatched {
+                    SendState::ApiSubmitted
+                } else {
+                    SendState::NotAttempted
+                },
+                scheduling_impaired,
+                ..template.clone()
+            }
+        },
+    )
+    .collect();
+    store.write_batch(session, &samples).unwrap();
+    store.finish(session, "completed").unwrap();
+    let summary = String::from_utf8(cli_ok(
+        cli(&active).args(["summary", session]).output().unwrap(),
+    ))
+    .unwrap();
+    assert!(summary.contains(
+        "t0 recorded timeout runs raw=6 (adjacent reply before 3, after 3), quality-filtered=6 (adjacent reply before 2, after 1)"
+    ));
+
+    let input = fixture.root.join("timeout-runs.json");
+    store
+        .export_file(
+            session,
+            &input,
+            diagnostic_storage::FileFormat::VerifiedJson,
+            false,
+        )
+        .unwrap();
+    let report: Value = serde_json::from_slice(&cli_ok(fixture.run(&input))).unwrap();
+    assert_eq!(
+        report["target_coverage"][0]["timeout_run_boundaries"],
+        json!({
+            "raw": {"runs":6,"preceded_by_adjacent_reply":3,"followed_by_adjacent_reply":3},
+            "quality_filtered": {"runs":6,"preceded_by_adjacent_reply":2,"followed_by_adjacent_reply":1},
+        })
+    );
+}
+
+#[test]
 fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
     let fixture = Fixture::new();
     let store = fixture.store();
@@ -707,7 +787,11 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
          "api_not_attempted_observations": 0, "skipped_observation_reasons": null, "explicit_gap_slots": 0,
          "gap_evidence": null,
          "timed_echo_invocations": 2, "dispatch_lateness_p95_ms": 0.0,
-         "late_dispatches": {"invocations": 0, "without_recorded_impairment_flag": 0}},
+         "late_dispatches": {"invocations": 0, "without_recorded_impairment_flag": 0},
+         "timeout_run_boundaries": {
+            "raw": {"runs":0,"preceded_by_adjacent_reply":0,"followed_by_adjacent_reply":0},
+            "quality_filtered": {"runs":0,"preceded_by_adjacent_reply":0,"followed_by_adjacent_reply":0}
+         }},
         {"target_id": "t1", "expected_due_slots": 2, "recorded_observations": 0,
          "api_submitted_observations": 0, "api_submission_failed_observations": 0,
          "api_not_attempted_observations": 0, "skipped_observation_reasons": null, "explicit_gap_slots": 2,
@@ -715,7 +799,8 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
             "session_end_collection_gap_slots": 0,
             "longest_range": {"reason": "collector_wake_gap", "slots": 2,
                 "first_scheduled_due_ns": 0, "last_scheduled_due_ns": 1_000_000_000u64}},
-         "timed_echo_invocations": 0, "dispatch_lateness_p95_ms": null, "late_dispatches": null},
+         "timed_echo_invocations": 0, "dispatch_lateness_p95_ms": null, "late_dispatches": null,
+         "timeout_run_boundaries": {"raw":null,"quality_filtered":null}},
         {"target_id": "t2", "expected_due_slots": 2, "recorded_observations": 1,
          "api_submitted_observations": 0, "api_submission_failed_observations": 0,
          "api_not_attempted_observations": 1, "skipped_observation_reasons": null, "explicit_gap_slots": 1,
@@ -723,7 +808,8 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
             "session_end_collection_gap_slots": 0,
             "longest_range": {"reason": "route_lookup_pending", "slots": 1,
                 "first_scheduled_due_ns": 1_000_000_000u64, "last_scheduled_due_ns": 1_000_000_000u64}},
-         "timed_echo_invocations": 0, "dispatch_lateness_p95_ms": null, "late_dispatches": null}
+         "timed_echo_invocations": 0, "dispatch_lateness_p95_ms": null, "late_dispatches": null,
+         "timeout_run_boundaries": {"raw":null,"quality_filtered":null}}
     ]);
     let input = fixture.root.join("target-coverage.json");
     for stop_reason in [Some("user_stop"), Some("collector_error"), None] {

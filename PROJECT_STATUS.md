@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Count replies next to timeout runs
+
+Branch `codex/report-timeout-run-boundaries` reports raw and quality-filtered per-target counts of timeout runs with adjacent replies. A synthetic recording verifies gaps, route and clock changes, scheduling impairment and local errors. The dense 4,096-group replay left prior report fields equal, preserved the input, and produced 8,372,646 bytes within the existing 8 MiB measurement bound.
+
+Local Windows verification passed 145 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 21 Python contracts, strict Clippy, formatting and documentation. The preceding [queued route cancellation PR #82](https://github.com/ameenmahmood/network-diagnostics/pull/82) was pushed at `3f93eead08e18b88d2c8313689c840fec20f1b84`. Adjacent replies locate observed samples. The connection state between scheduled slots remains unknown.
+
 ## Cancel queued route lookups during stop
 
 Branch `codex/cancel-queued-route-lookups` checks the shared stop gate and collection deadline before a queued blocking task enters the route backend. A synthetic one-worker test reproduced a post-stop lookup, then verified that the fix keeps the scheduled row as a cancelled observation and preserves the terminal window. A lookup that has entered the native API still drains normally.

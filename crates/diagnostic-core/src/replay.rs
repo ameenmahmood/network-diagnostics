@@ -2,8 +2,8 @@
 use crate::{
     anomaly::{LatencySpikes, SPIKE_DETECTION_VERSION, summarize_latency_spikes},
     statistics::{
-        LateDispatchCounts, SkippedObservationReasons, Summary, p95_ns_to_ms,
-        summarize_quality_views,
+        LateDispatchCounts, SkippedObservationReasons, Summary, TimeoutRunViews, p95_ns_to_ms,
+        summarize_quality_views, timeout_run_views,
     },
 };
 use diagnostic_model::{
@@ -73,6 +73,7 @@ pub struct TargetCoverage {
     pub timed_echo_invocations: usize,
     pub dispatch_lateness_p95_ms: Option<f64>,
     pub late_dispatches: Option<LateDispatchCounts>,
+    pub timeout_run_boundaries: TimeoutRunViews,
 }
 
 #[derive(Debug, Serialize)]
@@ -358,6 +359,7 @@ pub fn analyze(recording: &Recording) -> Report<'_> {
                 timed_echo_invocations: timing.timed_echo_invocations,
                 dispatch_lateness_p95_ms: timing.dispatch_lateness_p95_ms,
                 late_dispatches: timing.late_dispatches,
+                timeout_run_boundaries: timeout_run_views(target_observations),
             }
         })
         .collect();

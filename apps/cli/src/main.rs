@@ -454,6 +454,22 @@ fn summary(store: &Store, session: &str) -> AppResult<()> {
                 late.invocations, late.without_recorded_impairment_flag
             );
         }
+        let runs = diagnostic_core::statistics::timeout_run_views(&items);
+        let describe_runs = |counts: diagnostic_core::statistics::TimeoutRunBoundaries| {
+            format!(
+                "{} (adjacent reply before {}, after {})",
+                counts.runs, counts.preceded_by_adjacent_reply, counts.followed_by_adjacent_reply
+            )
+        };
+        if let Some(raw) = runs.raw {
+            let filtered = runs
+                .quality_filtered
+                .map_or_else(|| "unavailable".into(), describe_runs);
+            println!(
+                "{id} recorded timeout runs raw={}, quality-filtered={filtered}",
+                describe_runs(raw)
+            );
+        }
         let mut groups = std::collections::BTreeMap::<(u64, u64), Vec<_>>::new();
         for item in items {
             groups
