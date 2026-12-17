@@ -15,7 +15,7 @@ enum Worker {
     Route(
         usize,
         ProbeObservation,
-        Result<RouteInfo, collector_windows::NativeError>,
+        Option<Result<RouteInfo, collector_windows::NativeError>>,
     ),
     Probe(
         usize,
@@ -123,10 +123,7 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
                         in_flight[index]-=1;routing[index]=false;
                         output.gap(index,&mut route_gaps[index],elapsed(origin));
                         if !stop && Instant::now()>=deadline {stop=true;horizon=Some(duration_ns);}
-                        if stop || output.error.is_some() {
-                            observation.outcome=Outcome::Cancelled;observation.completed_ns=elapsed(origin);
-                            output.emit(WriteMessage::Observation(observation));
-                        } else {
+                        if let Some(result) = result.filter(|_| !stop && output.error.is_none()) {
                             let result=result.and_then(|selected|route::validate(config.targets[index],&selected).map(|_|selected).map_err(|_|collector_windows::NativeError{operation:"route_validation",code:87,echo_invoked_at:None}));
                             let selected=result.as_ref().ok().cloned();
                             if paths[index].update(selected.clone()) {
@@ -167,6 +164,9 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
                                 }
                                 Ok(_)=>{}
                             }
+                        } else {
+                            observation.outcome=Outcome::Cancelled;observation.completed_ns=elapsed(origin);
+                            output.emit(WriteMessage::Observation(observation));
                         }
                     }
                 }
@@ -197,8 +197,13 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
                                     observation.reason=Some(WORKER_CAPACITY_REASON.into());output.emit(WriteMessage::Observation(observation));continue;
                                 }
                                 routing[index]=true;in_flight[index]+=1;
-                                let backend=backend.clone();let target=config.targets[index];
-                                tasks.spawn_blocking(move||{let result=backend.route(target);observation.completed_ns=elapsed(origin);Worker::Route(index,observation,result)});
+                                let backend=backend.clone();let target=config.targets[index];let gate=gate.clone();
+                                tasks.spawn_blocking(move || {
+                                    let result = (!gate.is_closed() && Instant::now() < deadline)
+                                        .then(|| backend.route(target));
+                                    observation.completed_ns = elapsed(origin);
+                                    Worker::Route(index, observation, result)
+                                });
                             }
                         }
                         let next_wake_ns = schedule.next_wake_ns(now, duration_ns);

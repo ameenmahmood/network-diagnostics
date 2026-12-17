@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Cancel queued route lookups during stop
+
+Branch `codex/cancel-queued-route-lookups` checks the shared stop gate and collection deadline before a queued blocking task enters the route backend. A synthetic one-worker test reproduced a post-stop lookup, then verified that the fix keeps the scheduled row as a cancelled observation and preserves the terminal window. A lookup that has entered the native API still drains normally.
+
+Local Windows verification passed 144 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 21 Python contracts, strict Clippy, formatting and documentation. The preceding [snapshot regression PR #81](https://github.com/ameenmahmood/network-diagnostics/pull/81) was pushed at `e0243142d4ef763e246c112706d077fe77f922a8`. The test controls queued worker entry and establishes no runtime bound for an OS call already in progress.
+
 ## Verify export during final session commit
 
 Branch `codex/verify-active-session-read-snapshot` tests an actual read-only SQLite export while another connection commits a final observation, terminal window and completed state. The export consistently captures the earlier running state and one observation. The next stored-session check sees both observations and the committed end record. An active reader deferred the final checkpoint while the writer's commit remained available in WAL.
