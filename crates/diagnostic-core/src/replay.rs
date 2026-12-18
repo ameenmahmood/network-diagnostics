@@ -1,6 +1,7 @@
 //! Pure deterministic summaries of validated recordings; never launches probes.
 use crate::{
     anomaly::{LatencySpikes, SPIKE_DETECTION_VERSION, summarize_latency_spikes},
+    scheduler::SCHEDULING_LAG_THRESHOLD_NS,
     statistics::{
         LateDispatchCounts, SkippedObservationReasons, Summary, TimeoutRunViews, p95_ns_to_ms,
         summarize_quality_views, timeout_run_views,
@@ -106,6 +107,8 @@ pub struct TimeoutComparison {
 pub struct PairDispatchSeparation {
     pub p95_ms: Option<f64>,
     pub both_timeouts_p95_ms: Option<f64>,
+    pub joint_slots_with_late_invocation: Option<u64>,
+    pub both_timeout_windows_without_overlap: Option<u64>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -201,6 +204,8 @@ fn paired_outcomes(
     let mut excluded = ExcludedPairSlots::default();
     let mut separation_ns = Vec::new();
     let mut joint_timeout_separation_ns = Vec::new();
+    let mut late_joint_slots = 0;
+    let mut nonoverlapping_timeout_windows = 0;
     let mut previous_timeout: Option<(&ProbeObservation, &ProbeObservation)> = None;
     let mut streak = JointTimeoutStreak::default();
     while let (Some(&a), Some(&b)) = (first.peek(), second.peek()) {
@@ -232,6 +237,11 @@ fn paired_outcomes(
                 };
                 let separation = a_dispatch.abs_diff(b_dispatch);
                 separation_ns.push(separation);
+                if a_dispatch - a.scheduled_due_ns >= SCHEDULING_LAG_THRESHOLD_NS
+                    || b_dispatch - b.scheduled_due_ns >= SCHEDULING_LAG_THRESHOLD_NS
+                {
+                    late_joint_slots += 1;
+                }
                 match (a_timed_out, b_timed_out) {
                     (false, false) => outcomes.both_replied += 1,
                     (true, false) => outcomes.first_only_timed_out += 1,
@@ -239,6 +249,9 @@ fn paired_outcomes(
                     (true, true) => {
                         outcomes.both_timed_out += 1;
                         joint_timeout_separation_ns.push(separation);
+                        if a_dispatch.max(b_dispatch) >= a.completed_ns.min(b.completed_ns) {
+                            nonoverlapping_timeout_windows += 1;
+                        }
                         let contiguous = previous_timeout.is_some_and(|(prior_a, prior_b)| {
                             prior_a.sequence + 1 == a.sequence
                                 && prior_a.segment_id == a.segment_id
@@ -271,6 +284,9 @@ fn paired_outcomes(
     let separation = PairDispatchSeparation {
         p95_ms: p95_ns_to_ms(&mut separation_ns),
         both_timeouts_p95_ms: p95_ns_to_ms(&mut joint_timeout_separation_ns),
+        joint_slots_with_late_invocation: (!separation_ns.is_empty()).then_some(late_joint_slots),
+        both_timeout_windows_without_overlap: (!joint_timeout_separation_ns.is_empty())
+            .then_some(nonoverlapping_timeout_windows),
     };
     (outcomes, excluded, separation)
 }

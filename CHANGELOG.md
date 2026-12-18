@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — paired timeout timing quality
+
+- Count late invocations and timeout windows without overlap for matched target slots.
+
 ## Unreleased — preserve recorder commit outcomes
 
 - Report a final WAL checkpoint failure separately after the session transaction succeeds.
