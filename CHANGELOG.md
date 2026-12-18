@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — preserve recorder commit outcomes
+
+- Report a final WAL checkpoint failure separately after the session transaction succeeds.
+
 ## Unreleased — local clock anchor inspection
 
 - Add a read-only command for stored monotonic and UTC anchors to support manual log correlation.

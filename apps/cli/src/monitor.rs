@@ -6,7 +6,7 @@ use coordinator::collect;
 use diagnostic_core::{anomaly::Detector, clock::ClockTracker};
 use diagnostic_model::recording::EndCoverage;
 use diagnostic_model::*;
-use diagnostic_storage::Store;
+use diagnostic_storage::{FinalCheckpoint, Store};
 use std::{
     sync::{
         Arc,
@@ -131,8 +131,8 @@ pub async fn monitor(mut config: MonitorConfig, include_gateway: bool) -> AppRes
     println!("Data stays in user-local storage. API submission is not proof of wire transmission.");
     let (sender, receiver) = sync_channel::<WriteMessage>(4096);
     let writer_session = session_id.clone();
-    let writer = std::thread::spawn(move || -> AppResult<()> {
-        let result = (|| -> AppResult<()> {
+    let writer = std::thread::spawn(move || -> AppResult<FinalCheckpoint> {
+        let result = (|| -> AppResult<FinalCheckpoint> {
             let mut batch = vec![];
             let mut end = None;
             let mut last_flush = Instant::now();
@@ -144,13 +144,13 @@ pub async fn monitor(mut config: MonitorConfig, include_gateway: bool) -> AppRes
                     }
                     Ok(WriteMessage::End(coverage)) => end = Some(coverage),
                     Ok(WriteMessage::Stop(interrupted)) => {
-                        store.finish_collection(
+                        let checkpoint = store.finish_collection(
                             &writer_session,
                             &batch,
                             end.as_ref(),
                             interrupted,
                         )?;
-                        return Ok(());
+                        return Ok(checkpoint);
                     }
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                         return Err("collector disconnected before completing session".into());
@@ -178,7 +178,15 @@ pub async fn monitor(mut config: MonitorConfig, include_gateway: bool) -> AppRes
     let stop_result = sender.send(WriteMessage::Stop(interrupted));
     drop(sender);
     let writer_result = writer.join().map_err(|_| "storage writer panicked")?;
-    writer_result?;
+    match writer_result? {
+        FinalCheckpoint::Complete => {}
+        FinalCheckpoint::Deferred => eprintln!(
+            "storage: final checkpoint deferred by an active reader; committed data remains in WAL"
+        ),
+        FinalCheckpoint::Failed { sqlite_code } => eprintln!(
+            "storage: session committed; final checkpoint failed (SQLite code {sqlite_code:?})"
+        ),
+    }
     let completion = result?;
     stop_result.map_err(|_| "storage writer stopped early")?;
     println!("Session saved: {session_id}");

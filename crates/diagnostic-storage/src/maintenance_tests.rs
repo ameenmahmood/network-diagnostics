@@ -306,9 +306,10 @@ fn export_snapshot_precedes_concurrent_final_batch_and_coverage() {
     let mut output = FinishOnFirstWrite {
         finish: Some(|| {
             // The initial write comes after the reader selected the header and state.
-            writer
+            let checkpoint = writer
                 .finish_collection(session, &[tail], Some(&coverage), false)
                 .unwrap();
+            assert_eq!(checkpoint, FinalCheckpoint::Deferred);
         }),
         bytes: Vec::new(),
     };
@@ -327,6 +328,47 @@ fn export_snapshot_precedes_concurrent_final_batch_and_coverage() {
     let end = later.end_coverage.unwrap();
     assert!(end.coverage_complete);
     assert_eq!(end.expected_slots_per_target, 2);
+}
+
+#[test]
+fn final_checkpoint_error_preserves_successful_session_commit() {
+    use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+
+    let fixture = Fixture::new();
+    let mut writer = Store::open(&fixture.path).unwrap();
+    let header = header();
+    let session = &header.session_id;
+    writer.create_session(&header, 1).unwrap();
+    writer
+        .connection
+        .authorizer(Some(|context: AuthContext<'_>| match context.action {
+            AuthAction::Pragma {
+                pragma_name: "wal_checkpoint",
+                ..
+            } => Authorization::Deny,
+            _ => Authorization::Allow,
+        }))
+        .unwrap();
+    let coverage = EndCoverage {
+        stop_reason: "user_stop".into(),
+        stop_horizon_ns: 1_000_000_000,
+        actual_end_ns: 1_000_000_000,
+        expected_slots_per_target: 1,
+        missing_due_slots: 0,
+        coverage_complete: true,
+    };
+    let result = writer.finish_collection(session, &[observation()], Some(&coverage), false);
+    let reader = Store::open_readonly(&fixture.path).unwrap();
+    let inspection = reader.inspect_session(session).unwrap();
+    assert_eq!(inspection.state, RecordedState::Completed);
+    assert_eq!(inspection.observation_count, 1);
+    assert!(inspection.end_coverage.unwrap().coverage_complete);
+    assert_eq!(
+        result.unwrap(),
+        FinalCheckpoint::Failed {
+            sqlite_code: Some(rusqlite::ffi::SQLITE_AUTH),
+        }
+    );
 }
 
 #[test]

@@ -82,6 +82,13 @@ pub enum FileFormat {
     Csv,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum FinalCheckpoint {
+    Complete,
+    Deferred,
+    Failed { sqlite_code: Option<i32> },
+}
+
 #[derive(Debug, serde::Serialize)]
 pub struct SessionInspection {
     pub format_version: u8,
@@ -420,13 +427,14 @@ impl Store {
         self.checkpoint_finished_session()
     }
     /// Commit the final observation batch, coverage and state as a single unit.
+    /// Once committed, report the subsequent checkpoint separately.
     pub fn finish_collection(
         &mut self,
         session: &str,
         items: &[ProbeObservation],
         end: Option<&EndCoverage>,
         interrupted: bool,
-    ) -> Result<()> {
+    ) -> Result<FinalCheckpoint> {
         if !interrupted && !end.is_some_and(|coverage| coverage.coverage_complete) {
             return Err(StorageError::Invalid(
                 "completed collection requires complete terminal coverage".into(),
@@ -472,7 +480,16 @@ impl Store {
             return Err(StorageError::Invalid("collection is not running".into()));
         }
         transaction.commit()?;
-        self.checkpoint_finished_session()
+        Ok(match self.checkpoint_idle() {
+            Ok(false) => FinalCheckpoint::Complete,
+            Ok(true) => FinalCheckpoint::Deferred,
+            Err(StorageError::Sql(rusqlite::Error::SqliteFailure(code, _))) => {
+                FinalCheckpoint::Failed {
+                    sqlite_code: Some(code.extended_code),
+                }
+            }
+            Err(_) => FinalCheckpoint::Failed { sqlite_code: None },
+        })
     }
     fn checkpoint_finished_session(&self) -> Result<()> {
         if self.checkpoint_idle()? {
