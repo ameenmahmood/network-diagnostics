@@ -23,6 +23,20 @@ enum Kind {
     RedactedEvent,
 }
 
+impl ClockAnchor {
+    /// Validate a stored anchor against the enclosing elapsed event timestamp.
+    pub fn validate_recorded(&self, event_ns: u64) -> Result<()> {
+        require(
+            self.monotonic_ns == event_ns
+                && event_ns <= MAX_ELAPSED_NS
+                && self.utc_unix_ns <= i64::MAX as u64
+                && self.uncertainty_ns <= MAX_ELAPSED_NS
+                && text(&self.reason, 128),
+            "invalid clock anchor",
+        )
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct EndCoverage {
@@ -156,13 +170,7 @@ impl Event<'_> {
         match self.kind {
             Kind::ClockAnchor => {
                 let anchor: ClockAnchor = parse(self.data)?;
-                require(
-                    anchor.monotonic_ns == self.monotonic_ns
-                        && anchor.utc_unix_ns <= i64::MAX as u64
-                        && anchor.uncertainty_ns <= MAX_ELAPSED_NS
-                        && text(&anchor.reason, 128),
-                    "invalid clock anchor",
-                )?;
+                anchor.validate_recorded(self.monotonic_ns)?;
                 return Ok(ValidatedEvent::ClockAnchor {
                     segment_id: anchor.segment_id,
                     uncertainty_ns: anchor.uncertainty_ns,

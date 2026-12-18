@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Inspect recorded local clock anchors
+
+Branch `codex/show-local-clock-anchors` adds `storage clock-anchors SESSION_ID` for manual log correlation. It reports typed elapsed and UTC timestamps, segment IDs and collection uncertainty from a bounded read-only snapshot. The CLI test checks empty output, ordering, suppression of stored reason text, a mismatched timestamp and unchanged database bytes.
+
+Local Windows verification passed 147 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 21 Python contracts, strict Clippy, formatting and documentation. The preceding [replay path PR #85](https://github.com/ameenmahmood/network-diagnostics/pull/85) was pushed at `ef6e946654f62a8bd1ab9e269da772a4e5b693cb`. The command shows recorded anchors and leaves wall-clock interpolation and discontinuity diagnosis unresolved.
+
 ## Check the replay input type before opening
 
 Branch `codex/preflight-replay-input` checks the input path before opening it and checks the opened handle before loading JSON. The portable regression expects a fixed error for a directory. A Linux-only fixture checks that a FIFO with no writer returns promptly and leaves the runtime absent.

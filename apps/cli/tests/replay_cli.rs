@@ -1,7 +1,7 @@
 //! Offline export → bounded loader → deterministic replay, synthetic data only.
 use diagnostic_model::{
-    ECHO_LAUNCH_BUDGET_REASON, MonitorConfig, Outcome, ProbeObservation, Provenance, RouteInfo,
-    SendState, SessionHeader, WORKER_CAPACITY_REASON, recording::Recording,
+    ClockAnchor, ECHO_LAUNCH_BUDGET_REASON, MonitorConfig, Outcome, ProbeObservation, Provenance,
+    RouteInfo, SendState, SessionHeader, WORKER_CAPACITY_REASON, recording::Recording,
 };
 use diagnostic_storage::Store;
 use serde_json::{Value, json};
@@ -948,6 +948,75 @@ fn replay_reports_sampling_and_coverage_for_targets_without_replies_or_rows() {
     assert!(rejected.stdout.is_empty());
     assert!(String::from_utf8_lossy(&rejected.stderr).contains("gap overlaps an observation"));
     assert!(!fixture.root.join("untouched-runtime").exists());
+}
+
+#[test]
+fn local_clock_anchors_are_ordered_typed_and_read_only() {
+    const CANARY: &str = "private-anchor-reason";
+    let fixture = Fixture::new();
+    drop(fixture.store());
+    let runtime = fixture.root.join("clock-runtime");
+    let data = runtime.join("NetworkDiagnostic/data");
+    fs::create_dir_all(&data).unwrap();
+    let database = data.join(DB);
+    fs::copy(fixture.root.join("synthetic.sqlite"), &database).unwrap();
+    let session = "synthetic-source";
+    let inspect = || {
+        cli(&runtime)
+            .args(["storage", "clock-anchors", session])
+            .output()
+            .unwrap()
+    };
+
+    let empty: Value = serde_json::from_slice(&cli_ok(inspect())).unwrap();
+    assert_eq!(empty["clock_anchors"], json!([]));
+    let store = Store::open(&database).unwrap();
+    for (segment_id, monotonic_ns, utc_unix_ns) in [(1, 2_000_000_000, 52), (0, 0, 21)] {
+        store
+            .anchor(
+                session,
+                &ClockAnchor {
+                    segment_id,
+                    monotonic_ns,
+                    utc_unix_ns,
+                    uncertainty_ns: 12,
+                    reason: CANARY.into(),
+                },
+            )
+            .unwrap();
+    }
+    drop(store);
+    let before = fs::read(&database).unwrap();
+    let result = cli_ok(inspect());
+    let report: Value = serde_json::from_slice(&result).unwrap();
+    assert_eq!(
+        report,
+        json!({
+            "format_version": 1,
+            "clock_anchors": [
+                {"segment_id":0, "monotonic_ns":0, "utc_unix_ns":21, "uncertainty_ns":12},
+                {"segment_id":1, "monotonic_ns":2_000_000_000u64, "utc_unix_ns":52, "uncertainty_ns":12}
+            ]
+        })
+    );
+    assert_eq!(fs::read(&database).unwrap(), before);
+
+    let store = Store::open(&database).unwrap();
+    store
+        .event(
+            session,
+            4,
+            "clock_anchor",
+            &json!({"segment_id":1,"monotonic_ns":7,"utc_unix_ns":53,"uncertainty_ns":12,"reason":CANARY}),
+        )
+        .unwrap();
+    drop(store);
+    let result = inspect();
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    let error = String::from_utf8(result.stderr).unwrap();
+    assert!(error.contains("invalid stored clock anchor"));
+    assert!(!error.contains(CANARY));
 }
 
 #[test]
