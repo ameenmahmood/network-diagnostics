@@ -629,6 +629,9 @@ async fn run(cli: Cli) -> AppResult<()> {
         Command::Storage { command } => storage_command(command)?,
         Command::Summary { session } => store()?.read_snapshot(|store| summary(store, &session))?,
         Command::Replay { input, compact } => {
+            if !std::fs::metadata(&input)?.is_file() {
+                return Err("replay input must be a regular JSON file".into());
+            }
             let file = std::fs::File::open(input)?;
             if !file.metadata()?.is_file() {
                 return Err("replay input must be a regular JSON file".into());

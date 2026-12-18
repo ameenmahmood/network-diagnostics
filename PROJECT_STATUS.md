@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Check the replay input type before opening
+
+Branch `codex/preflight-replay-input` checks the input path before opening it and checks the opened handle before loading JSON. The portable regression expects a fixed error for a directory. A Linux-only fixture checks that a FIFO with no writer returns promptly and leaves the runtime absent.
+
+Local Windows verification passed 146 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 21 Python contracts, strict Clippy, formatting and documentation. The FIFO case is covered by the Linux test entry point. The preceding [compact replay PR #84](https://github.com/ameenmahmood/network-diagnostics/pull/84) was pushed at `901fbde911d71ce4905e68a1b1c168ca5d01876f`. See the [file input contract](docs/RECORDING_REPLAY.md#accepted-format-and-limits).
+
 ## Offer compact replay JSON
 
 Branch `codex/compact-replay-json` adds `replay --compact` for piping or saving reports. Both forms contained the same values for synthetic redacted and sensitive recordings. On the 4,096-group fixture, the pretty report occupied 8,372,646 bytes and the compact report occupied 5,445,100 bytes. Input hashes matched, the runtime stayed absent, and a closed output pipe returned exit status 1.
