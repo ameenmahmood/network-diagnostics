@@ -1,6 +1,7 @@
 //! Local single-writer storage with transactional batches and explicit status.
 use diagnostic_model::recording::{
-    EndCoverage, MAX_EVENT_BYTES, MAX_RECORDING_BYTES, RecordedState, Recording, RecordingError,
+    EndCoverage, MAX_EVENT_BYTES, MAX_EVENTS, MAX_RECORDING_BYTES, RecordedState, Recording,
+    RecordingError,
 };
 use diagnostic_model::{ClockAnchor, ProbeObservation, RouteInfo, SessionHeader};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -81,6 +82,13 @@ pub enum FileFormat {
     Csv,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum FinalCheckpoint {
+    Complete,
+    Deferred,
+    Failed { sqlite_code: Option<i32> },
+}
+
 #[derive(Debug, serde::Serialize)]
 pub struct SessionInspection {
     pub format_version: u8,
@@ -89,6 +97,14 @@ pub struct SessionInspection {
     pub observation_count: usize,
     pub event_count: usize,
     pub end_coverage: Option<EndCoverage>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct StoredClockAnchor {
+    pub segment_id: u64,
+    pub monotonic_ns: u64,
+    pub utc_unix_ns: u64,
+    pub uncertainty_ns: u64,
 }
 
 #[derive(serde::Serialize)]
@@ -411,13 +427,14 @@ impl Store {
         self.checkpoint_finished_session()
     }
     /// Commit the final observation batch, coverage and state as a single unit.
+    /// Once committed, report the subsequent checkpoint separately.
     pub fn finish_collection(
         &mut self,
         session: &str,
         items: &[ProbeObservation],
         end: Option<&EndCoverage>,
         interrupted: bool,
-    ) -> Result<()> {
+    ) -> Result<FinalCheckpoint> {
         if !interrupted && !end.is_some_and(|coverage| coverage.coverage_complete) {
             return Err(StorageError::Invalid(
                 "completed collection requires complete terminal coverage".into(),
@@ -463,7 +480,16 @@ impl Store {
             return Err(StorageError::Invalid("collection is not running".into()));
         }
         transaction.commit()?;
-        self.checkpoint_finished_session()
+        Ok(match self.checkpoint_idle() {
+            Ok(false) => FinalCheckpoint::Complete,
+            Ok(true) => FinalCheckpoint::Deferred,
+            Err(StorageError::Sql(rusqlite::Error::SqliteFailure(code, _))) => {
+                FinalCheckpoint::Failed {
+                    sqlite_code: Some(code.extended_code),
+                }
+            }
+            Err(_) => FinalCheckpoint::Failed { sqlite_code: None },
+        })
     }
     fn checkpoint_finished_session(&self) -> Result<()> {
         if self.checkpoint_idle()? {
@@ -585,6 +611,47 @@ impl Store {
         }
         Ok(result)
     }
+
+    /// Read bounded, typed anchor data from one stored session without reporting free text.
+    pub fn clock_anchors(&self, session: &str) -> Result<Vec<StoredClockAnchor>> {
+        self.read_snapshot(|store| {
+            store.header(session)?;
+            let mut statement = store.connection.prepare(
+                "SELECT monotonic_ns,
+                        CASE WHEN octet_length(json) <= ?2 THEN json END
+                 FROM events WHERE session_id=?1 AND kind='clock_anchor'
+                 ORDER BY monotonic_ns,id LIMIT ?3",
+            )?;
+            let mut rows = statement.query(params![
+                session,
+                MAX_EVENT_BYTES as i64,
+                MAX_EVENTS as i64 + 1
+            ])?;
+            let invalid = || StorageError::Invalid("invalid stored clock anchor".into());
+            let mut anchors = Vec::new();
+            while let Some(row) = rows.next()? {
+                if anchors.len() == MAX_EVENTS {
+                    return Err(StorageError::Invalid(
+                        "stored clock anchor count exceeds limit".into(),
+                    ));
+                }
+                let event_ns = read_integer(row, 0).map_err(|_| invalid())?;
+                let data: Option<String> = row.get(1).map_err(|_| invalid())?;
+                let anchor: ClockAnchor =
+                    serde_json::from_str(data.as_deref().ok_or_else(invalid)?)
+                        .map_err(|_| invalid())?;
+                anchor.validate_recorded(event_ns).map_err(|_| invalid())?;
+                anchors.push(StoredClockAnchor {
+                    segment_id: anchor.segment_id,
+                    monotonic_ns: anchor.monotonic_ns,
+                    utc_unix_ns: anchor.utc_unix_ns,
+                    uncertainty_ns: anchor.uncertainty_ns,
+                });
+            }
+            Ok(anchors)
+        })
+    }
+
     pub fn export_json(
         &self,
         session: &str,

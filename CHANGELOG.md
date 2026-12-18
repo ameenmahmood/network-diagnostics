@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — paired timeout timing quality
+
+- Count late invocations and timeout windows without overlap for matched target slots.
+
+## Unreleased — preserve recorder commit outcomes
+
+- Report a final WAL checkpoint failure separately after the session transaction succeeds.
+
+## Unreleased — local clock anchor inspection
+
+- Add a read-only command for stored monotonic and UTC anchors to support manual log correlation.
+
 ## Unreleased — check replay input before opening
 
 - Reject directories and other nonregular replay inputs before opening them for content.

@@ -44,6 +44,12 @@ Inspection passes the original event JSON to the strict loader. A duplicated fie
 
 A synthetic two-connection test commits the final observation and terminal coverage after export reads the session header. The running snapshot contains only the earlier observation, and a later session check sees the completed state and reconciles both observations. The checkpoint can defer while the snapshot is active.
 
+## View recorded clock anchors
+
+`storage clock-anchors SESSION_ID` reads a session's anchors for manual correlation with local logs. The `clock_anchors` array lists the clock segment and the elapsed timestamp, UTC epoch timestamp and collection uncertainty in nanoseconds. An empty array means no anchor was recorded. Malformed or mismatched anchor rows fail the command with a fixed error. Entries use the 64 KiB event ceiling and the 65,536-row replay event limit. The report contains precise UTC timestamps and omits free text.
+
+Each row describes a sample the collector recorded. Correlation across clock segments and UTC estimates between anchors require additional evidence. See [clock mapping](TELEMETRY_SPEC.md#clock-mapping).
+
 ## Backups and pruning
 
 `storage backups list` inspects sibling copies independently of the main database, including when the main file is damaged or absent. Missing parent directories yield an empty inventory without creation; denied or failed directory reads remain errors. Each entry now contains a structured `inspection` result. The old ambiguous `invalid` label is replaced by `corrupt`, `inconsistent`, `unsupported` or `unavailable`; `not_checked` carries its specific limit/budget reason. Incomplete/unrecognized artifacts remain retained and counted.
