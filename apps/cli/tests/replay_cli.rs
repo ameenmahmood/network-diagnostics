@@ -1511,7 +1511,9 @@ fn replay_compares_only_eligible_timeout_slots_in_the_same_clock_segment() {
              "excluded_slots": {"first_only_recorded": 1, "second_only_recorded": 1,
                                 "neither_recorded": null, "clock_mismatch": 1,
                                 "scheduling_impaired": 1, "other_outcome": 1},
-             "dispatch_separation": {"p95_ms": 10.0, "both_timeouts_p95_ms": 9.0},
+             "dispatch_separation": {"p95_ms": 10.0, "both_timeouts_p95_ms": 9.0,
+                                     "joint_slots_with_late_invocation":0,
+                                     "both_timeout_windows_without_overlap":1},
              "outcomes": {"both_replied": 2, "first_only_timed_out": 1,
                           "second_only_timed_out": 1, "both_timed_out": 1,
                           "longest_joint_timeout_streak": {"slots": 1,
@@ -1521,13 +1523,17 @@ fn replay_compares_only_eligible_timeout_slots_in_the_same_clock_segment() {
              "excluded_slots": {"first_only_recorded": 9, "second_only_recorded": 0,
                                 "neither_recorded": null, "clock_mismatch": 0,
                                 "scheduling_impaired": 0, "other_outcome": 0},
-             "dispatch_separation": {"p95_ms": null, "both_timeouts_p95_ms": null},
+             "dispatch_separation": {"p95_ms": null, "both_timeouts_p95_ms": null,
+                                     "joint_slots_with_late_invocation":null,
+                                     "both_timeout_windows_without_overlap":null},
              "outcomes": null},
             {"first_target_id": "t1", "second_target_id": "t2", "joint_eligible_slots": 0,
              "excluded_slots": {"first_only_recorded": 9, "second_only_recorded": 0,
                                 "neither_recorded": null, "clock_mismatch": 0,
                                 "scheduling_impaired": 0, "other_outcome": 0},
-             "dispatch_separation": {"p95_ms": null, "both_timeouts_p95_ms": null},
+             "dispatch_separation": {"p95_ms": null, "both_timeouts_p95_ms": null,
+                                     "joint_slots_with_late_invocation":null,
+                                     "both_timeout_windows_without_overlap":null},
              "outcomes": null}
         ])
     );
@@ -1560,6 +1566,59 @@ fn replay_compares_only_eligible_timeout_slots_in_the_same_clock_segment() {
     }
     assert_eq!(finished["timeout_comparisons"], expected);
     assert!(!fixture.root.join("untouched-runtime").exists());
+}
+
+#[test]
+fn paired_timeouts_report_late_invocations_and_nonoverlapping_windows() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    let mut bytes = Vec::new();
+    store
+        .export_json("synthetic-source", &mut bytes, false)
+        .unwrap();
+    let mut source: Value = serde_json::from_slice(&bytes).unwrap();
+    let template = source["observations"][0].clone();
+    source["header"]["target_count"] = json!(2);
+    source["events"] = json!([]);
+    let mut samples = Vec::new();
+    for (sequence, windows) in [
+        [(0, 150), (10, 20)],
+        [(0, 10), (10, 20)],
+        [(100, 200), (100, 200)],
+        [(200, 220), (250, 275)],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let due = sequence as u64 * 1_000_000_000;
+        for (target, (dispatch_ms, completion_ms)) in windows.into_iter().enumerate() {
+            let mut item = template.clone();
+            item["sequence"] = json!(sequence);
+            item["target_id"] = json!(format!("t{target}"));
+            item["scheduled_due_ns"] = json!(due);
+            item["dispatched_ns"] = json!(due + dispatch_ms * 1_000_000);
+            item["completed_ns"] = json!(due + completion_ms * 1_000_000);
+            item["outcome"] = json!("timeout");
+            item["api_rtt_ms"] = Value::Null;
+            samples.push(item);
+        }
+    }
+    source["observations"] = json!(samples);
+    let input = fixture.root.join("paired-timing.json");
+    fs::write(&input, serde_json::to_vec(&source).unwrap()).unwrap();
+    let report: Value = serde_json::from_slice(&cli_ok(fixture.run(&input))).unwrap();
+    let pair = &report["timeout_comparisons"][0];
+    assert_eq!(pair["joint_eligible_slots"], 4);
+    assert_eq!(pair["outcomes"]["both_timed_out"], 4);
+    assert_eq!(
+        pair["dispatch_separation"],
+        json!({
+            "p95_ms": 50.0,
+            "both_timeouts_p95_ms": 50.0,
+            "joint_slots_with_late_invocation": 2,
+            "both_timeout_windows_without_overlap": 2,
+        })
+    );
 }
 
 #[test]
