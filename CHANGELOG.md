@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — verify four-target worker capacity
+
+- Exercise the eight-worker limit and per-target cap with synthetic held requests and recorded capacity skips.
+
 ## Unreleased — paired timeout timing quality
 
 - Count late invocations and timeout windows without overlap for matched target slots.

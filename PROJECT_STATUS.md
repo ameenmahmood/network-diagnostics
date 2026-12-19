@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Verify four-target worker limits
+
+Branch `codex/verify-four-target-worker-bounds` holds synthetic submitted requests until all four targets have two active workers. The actual coordinator records one capacity skip for each target at the next slot, drains eight held requests and produces terminal coverage accepted by strict replay.
+
+Local Windows verification passed 150 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 21 Python contracts, strict Clippy, formatting and documentation. The preceding [paired timing PR #88](https://github.com/ameenmahmood/network-diagnostics/pull/88) was pushed at `5cf8485d52be8c532d25a40549a14922779cca83`. The fixture simulates prolonged requests without network traffic and leaves native timing and soak limits open.
+
 ## Report timing quality for paired timeout observations
 
 Branch `codex/report-paired-timeout-timing` extends each pair's dispatch timing report with counts for late invocations and joint timeout windows without positive overlap. The synthetic test covers overlapping, touching and disjoint windows as well as the exact 100 ms lateness boundary. A same-slot outcome comparison stays descriptive even when its underlying timing differs.
