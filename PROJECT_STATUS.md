@@ -1,5 +1,17 @@
 # Project status and handoff
 
+## Report timing quality for paired timeout observations
+
+Branch `codex/report-paired-timeout-timing` extends each pair's dispatch timing report with counts for late invocations and joint timeout windows without positive overlap. The synthetic test covers overlapping, touching and disjoint windows as well as the exact 100 ms lateness boundary. A same-slot outcome comparison stays descriptive even when its underlying timing differs.
+
+Local Windows verification passed 149 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 21 Python contracts, strict Clippy, formatting and documentation. The preceding [checkpoint outcome PR #87](https://github.com/ameenmahmood/network-diagnostics/pull/87) was pushed at `a73161883455cfd511e129dcdfc5a1684745970f`. Timing uses recorded echo invocation and observation completion, with network packet timing unresolved.
+
+## Preserve a committed session if its final checkpoint fails
+
+Branch `codex/preserve-commit-on-checkpoint-error` reports completed, deferred and failed checkpoint outcomes separately from the recorder's final transaction. A synthetic connection authorizer denies the checkpoint after commit. The regression reproduced an error despite a readable completed session, then verified the new failed-checkpoint result and complete coverage. The pinned-reader test also verifies the deferred outcome.
+
+Local Windows verification passed 148 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 21 Python contracts, strict Clippy, formatting and documentation. The preceding [clock anchor PR #86](https://github.com/ameenmahmood/network-diagnostics/pull/86) was pushed at `106a4117578e6a8e4fc291ab59594d2d308c923a`. The injected checkpoint error occurs inside the fixture connection and provides no physical disk-failure evidence.
+
 ## Inspect recorded local clock anchors
 
 Branch `codex/show-local-clock-anchors` adds `storage clock-anchors SESSION_ID` for manual log correlation. It reports typed elapsed and UTC timestamps, segment IDs and collection uncertainty from a bounded read-only snapshot. The CLI test checks empty output, ordering, suppression of stored reason text, a mismatched timestamp and unchanged database bytes.
