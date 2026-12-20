@@ -120,6 +120,70 @@ async fn delayed_route_does_not_block_other_target_and_deadline_closes_launches(
     assert_replay(&config(2), &messages, "interrupted");
 }
 
+#[tokio::test]
+async fn utc_jump_changes_the_recorded_segment_without_rewriting_probe_times() {
+    let mut config = config(3);
+    config.targets.truncate(1);
+    let backend = Arc::new(DelayedRoute {
+        slow: Duration::ZERO,
+        probes: AtomicUsize::new(0),
+        active: AtomicUsize::new(0),
+    });
+    let clock_origin = Instant::now();
+    let mut samples_taken = 0;
+    let sample_utc = || {
+        let base = if samples_taken == 0 {
+            1_000_000_000_000
+        } else {
+            900_000_000_000
+        };
+        samples_taken += 1;
+        Ok(base + elapsed(clock_origin))
+    };
+    let (sender, receiver) = sync_channel(4096);
+    let end = collect_with_utc(
+        &config,
+        &sender,
+        backend,
+        std::future::pending(),
+        sample_utc,
+    )
+    .await
+    .unwrap();
+    drop(sender);
+    let saved = messages(receiver);
+    let anchors: Vec<ClockAnchor> = saved
+        .iter()
+        .filter_map(|message| {
+            if let WriteMessage::Event(_, kind, data) = message
+                && kind == "clock_anchor"
+            {
+                Some(serde_json::from_value(data.clone()).unwrap())
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(anchors.len(), 2);
+    assert_eq!(anchors[0].segment_id, 0);
+    assert_eq!(anchors[1].segment_id, 1);
+    assert_eq!(anchors[1].reason, "wall_clock_discontinuity");
+    assert!(anchors[1].utc_unix_ns < anchors[0].utc_unix_ns);
+    assert!(anchors[1].monotonic_ns > anchors[0].monotonic_ns);
+
+    let rows = samples(&saved);
+    assert_eq!(rows.len(), 3);
+    for (index, row) in rows.iter().enumerate() {
+        assert_eq!(row.sequence, index as u64);
+        assert_eq!(row.scheduled_due_ns, index as u64 * 1_000_000_000);
+        assert_eq!(row.segment_id, u64::from(index > 0));
+        assert_eq!(row.outcome, Outcome::Reply);
+        assert_eq!(row.api_rtt_ms, Some(1.0));
+    }
+    assert_eq!(end.missing_slots, 0);
+    assert_replay(&config, &saved, "completed");
+}
+
 struct NativeDelay {
     started: mpsc::SyncSender<()>,
     active: AtomicUsize,

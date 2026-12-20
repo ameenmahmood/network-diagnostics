@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — test clock discontinuity in the coordinator
+
+- Validate preserved due times and RTT through a synthetic backward UTC jump in the actual collection loop.
+
 ## Unreleased — verify four-target worker capacity
 
 - Exercise the eight-worker limit and per-target cap with synthetic held requests and recorded capacity skips.

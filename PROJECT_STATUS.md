@@ -1,5 +1,11 @@
 # Project status and handoff
 
+## Verify collection through a UTC discontinuity
+
+Branch `codex/verify-coordinator-clock-jump` supplies a synthetic UTC sample source to the actual coordinator. A backward jump produces a second recorded clock segment while the three scheduled due times and reported RTTs stay unchanged. Strict replay accepts the complete window.
+
+Local Windows verification passed 151 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 21 Python contracts, strict Clippy, formatting and documentation. The preceding [worker bounds PR #89](https://github.com/ameenmahmood/network-diagnostics/pull/89) was pushed at `3d0af8486a76ae5e6fabd44f258cc2265144a76a`. The fixture uses a test-only UTC source and leaves native suspend/resume acceptance open.
+
 ## Verify four-target worker limits
 
 Branch `codex/verify-four-target-worker-bounds` holds synthetic submitted requests until all four targets have two active workers. The actual coordinator records one capacity skip for each target at the next slot, drains eight held requests and produces terminal coverage accepted by strict replay.
