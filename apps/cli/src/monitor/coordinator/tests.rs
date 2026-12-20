@@ -1,6 +1,6 @@
 use super::*;
 use std::sync::{
-    Mutex,
+    Condvar, Mutex,
     atomic::{AtomicUsize, Ordering},
     mpsc,
 };
@@ -118,6 +118,70 @@ async fn delayed_route_does_not_block_other_target_and_deadline_closes_launches(
     assert_eq!(end.missing_slots, 1);
     assert!(messages.iter().any(|m|matches!(m,WriteMessage::Event(_,kind,data) if kind=="skipped_range"&&data["reason"]=="route_lookup_pending"&&data["count"]==1)));
     assert_replay(&config(2), &messages, "interrupted");
+}
+
+#[tokio::test]
+async fn utc_jump_changes_the_recorded_segment_without_rewriting_probe_times() {
+    let mut config = config(3);
+    config.targets.truncate(1);
+    let backend = Arc::new(DelayedRoute {
+        slow: Duration::ZERO,
+        probes: AtomicUsize::new(0),
+        active: AtomicUsize::new(0),
+    });
+    let clock_origin = Instant::now();
+    let mut samples_taken = 0;
+    let sample_utc = || {
+        let base = if samples_taken == 0 {
+            1_000_000_000_000
+        } else {
+            900_000_000_000
+        };
+        samples_taken += 1;
+        Ok(base + elapsed(clock_origin))
+    };
+    let (sender, receiver) = sync_channel(4096);
+    let end = collect_with_utc(
+        &config,
+        &sender,
+        backend,
+        std::future::pending(),
+        sample_utc,
+    )
+    .await
+    .unwrap();
+    drop(sender);
+    let saved = messages(receiver);
+    let anchors: Vec<ClockAnchor> = saved
+        .iter()
+        .filter_map(|message| {
+            if let WriteMessage::Event(_, kind, data) = message
+                && kind == "clock_anchor"
+            {
+                Some(serde_json::from_value(data.clone()).unwrap())
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(anchors.len(), 2);
+    assert_eq!(anchors[0].segment_id, 0);
+    assert_eq!(anchors[1].segment_id, 1);
+    assert_eq!(anchors[1].reason, "wall_clock_discontinuity");
+    assert!(anchors[1].utc_unix_ns < anchors[0].utc_unix_ns);
+    assert!(anchors[1].monotonic_ns > anchors[0].monotonic_ns);
+
+    let rows = samples(&saved);
+    assert_eq!(rows.len(), 3);
+    for (index, row) in rows.iter().enumerate() {
+        assert_eq!(row.sequence, index as u64);
+        assert_eq!(row.scheduled_due_ns, index as u64 * 1_000_000_000);
+        assert_eq!(row.segment_id, u64::from(index > 0));
+        assert_eq!(row.outcome, Outcome::Reply);
+        assert_eq!(row.api_rtt_ms, Some(1.0));
+    }
+    assert_eq!(end.missing_slots, 0);
+    assert_replay(&config, &saved, "completed");
 }
 
 struct NativeDelay {
@@ -379,6 +443,136 @@ async fn stop_before_submission_and_full_queue_drain_owned_workers() {
             assert_replay(&config(5), &saved, "completed");
         }
     }
+}
+
+struct HeldProbes {
+    per_target: [AtomicUsize; 4],
+    active: AtomicUsize,
+    peak: AtomicUsize,
+    released: Mutex<bool>,
+    release: Condvar,
+}
+
+impl ProbeBackend for HeldProbes {
+    fn route(&self, target: std::net::IpAddr) -> Result<RouteInfo, collector_windows::NativeError> {
+        Ok(route_for(target))
+    }
+
+    fn probe(
+        &self,
+        target: std::net::IpAddr,
+        _: &RouteInfo,
+        _: u32,
+        gate: &LaunchGate,
+        deadline: Instant,
+    ) -> Result<collector_windows::ProbeReply, collector_windows::NativeError> {
+        let invoked = gate.submit(Instant::now).filter(|at| *at < deadline);
+        if invoked.is_some() {
+            let std::net::IpAddr::V4(address) = target else {
+                unreachable!()
+            };
+            let target_index = usize::from(address.octets()[3] - 1);
+            let active = self.active.fetch_add(1, Ordering::AcqRel) + 1;
+            self.peak.fetch_max(active, Ordering::AcqRel);
+            assert!(active <= 8);
+            assert!(self.per_target[target_index].fetch_add(1, Ordering::AcqRel) < 2);
+            let state = self.released.lock().unwrap();
+            let (state, _) = self
+                .release
+                .wait_timeout_while(state, Duration::from_secs(6), |released| !*released)
+                .unwrap();
+            assert!(*state, "held probe was not released");
+            self.per_target[target_index].fetch_sub(1, Ordering::AcqRel);
+            self.active.fetch_sub(1, Ordering::AcqRel);
+        }
+        Ok(collector_windows::ProbeReply {
+            outcome: if invoked.is_some() {
+                Outcome::Timeout
+            } else {
+                Outcome::Cancelled
+            },
+            rtt_ms: None,
+            code: None,
+            send_state: if invoked.is_some() {
+                SendState::ApiSubmitted
+            } else {
+                SendState::NotAttempted
+            },
+            api_invoked_at: invoked,
+        })
+    }
+}
+
+#[tokio::test]
+async fn four_targets_bound_active_workers_and_record_capacity_skips() {
+    let mut config = config(10);
+    config.targets.extend([
+        "192.0.2.3".parse::<std::net::IpAddr>().unwrap(),
+        "192.0.2.4".parse::<std::net::IpAddr>().unwrap(),
+    ]);
+    let backend = Arc::new(HeldProbes {
+        per_target: std::array::from_fn(|_| AtomicUsize::new(0)),
+        active: AtomicUsize::new(0),
+        peak: AtomicUsize::new(0),
+        released: Mutex::new(false),
+        release: Condvar::new(),
+    });
+    let (sender, receiver) = sync_channel(4096);
+    let (stop, signal) = tokio::sync::oneshot::channel();
+    let held = backend.clone();
+    let observer = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(4);
+        let mut saved = Vec::new();
+        let mut skipped = 0;
+        while let Ok(message) =
+            receiver.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        {
+            if matches!(&message, WriteMessage::Observation(item)
+                if item.outcome == Outcome::Skipped && item.reason.as_deref() == Some(WORKER_CAPACITY_REASON))
+            {
+                skipped += 1;
+            }
+            saved.push(message);
+            if skipped == 4 {
+                break;
+            }
+        }
+        let _ = stop.send(());
+        *held.released.lock().unwrap() = true;
+        held.release.notify_all();
+        saved.extend(receiver);
+        (skipped, saved)
+    });
+    collect_until(&config, &sender, backend.clone(), async move {
+        signal.await.unwrap();
+        Ok(())
+    })
+    .await
+    .unwrap();
+    drop(sender);
+    let (skipped, saved) = observer.join().unwrap();
+    assert_eq!(skipped, 4);
+    assert_eq!(backend.peak.load(Ordering::Acquire), 8);
+    assert_eq!(backend.active.load(Ordering::Acquire), 0);
+    let rows = samples(&saved);
+    assert_eq!(
+        rows.iter()
+            .filter(|item| item.outcome == Outcome::Timeout)
+            .count(),
+        8
+    );
+    for index in 0..4 {
+        let target_id = format!("t{index}");
+        assert_eq!(
+            rows.iter()
+                .filter(|item| item.target_id == target_id
+                    && item.outcome == Outcome::Skipped
+                    && item.send_state == SendState::NotAttempted)
+                .count(),
+            1
+        );
+    }
+    assert_replay(&config, &saved, "completed");
 }
 
 struct Denied {

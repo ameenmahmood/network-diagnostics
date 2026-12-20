@@ -29,6 +29,8 @@ Use a session-owned monotonic clock for due times, intervals and ordering. Windo
 
 The monitor schedules a wake at the nearest probe due time, one-second health boundary or stop deadline. Each scheduled wake checks the clock, with the health boundary keeping samples active during longer probe intervals. Probe due times stay anchored to the session start. Scheduler wakeups can arrive late and retain their existing gap and impairment accounting. [Tokio timer behavior](https://docs.rs/tokio/latest/tokio/time/fn.sleep_until.html).
 
+A synthetic UTC source drives a backward jump during three scheduled coordinator probes. The stored anchor marks a new segment while the due times and API RTT values stay intact. The recording passes strict replay with complete coverage.
+
 Create a new clock segment after suspend/resume or discontinuity; record explicit gaps. Do not assume every platform monotonic clock includes suspend time. Compare only within a valid mapped domain. ETW or wall-clock-only events retain original times and mapping uncertainty; ambiguous events cannot support fine timing claims. One-second counters represent intervals, not instantaneous spikes. First counter samples may be warm-up/unavailable.
 
 ## Probe observation

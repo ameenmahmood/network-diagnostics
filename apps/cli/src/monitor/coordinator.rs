@@ -62,6 +62,16 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
     backend: Arc<B>,
     stop_signal: F,
 ) -> AppResult<CollectionEnd> {
+    collect_with_utc(config, sender, backend, stop_signal, utc).await
+}
+
+async fn collect_with_utc<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>(
+    config: &MonitorConfig,
+    sender: &SyncSender<WriteMessage>,
+    backend: Arc<B>,
+    stop_signal: F,
+    mut utc_sample: impl FnMut() -> AppResult<u64>,
+) -> AppResult<CollectionEnd> {
     config.validate()?;
     let origin = Instant::now();
     let deadline = origin + Duration::from_secs(config.duration_seconds);
@@ -173,7 +183,7 @@ async fn collect_until<B: ProbeBackend, F: Future<Output = std::io::Result<()>>>
             }
             _=&mut wake,if !stop=>{
                 let before=elapsed(origin);
-                match utc() {
+                match utc_sample() {
                     Err(error)=>{fatal=Some(error.to_string());stop=true;reason="collector_error";}
                     Ok(wall)=>{
                         let now=elapsed(origin);

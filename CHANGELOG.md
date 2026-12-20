@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — test clock discontinuity in the coordinator
+
+- Validate preserved due times and RTT through a synthetic backward UTC jump in the actual collection loop.
+
+## Unreleased — verify four-target worker capacity
+
+- Exercise the eight-worker limit and per-target cap with synthetic held requests and recorded capacity skips.
+
+## Unreleased — paired timeout timing quality
+
+- Count late invocations and timeout windows without overlap for matched target slots.
+
+## Unreleased — preserve recorder commit outcomes
+
+- Report a final WAL checkpoint failure separately after the session transaction succeeds.
+
 ## Unreleased — local clock anchor inspection
 
 - Add a read-only command for stored monotonic and UTC anchors to support manual log correlation.

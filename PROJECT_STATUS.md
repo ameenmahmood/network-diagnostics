@@ -1,5 +1,29 @@
 # Project status and handoff
 
+## Verify collection through a UTC discontinuity
+
+Branch `codex/verify-coordinator-clock-jump` supplies a synthetic UTC sample source to the actual coordinator. A backward jump produces a second recorded clock segment while the three scheduled due times and reported RTTs stay unchanged. Strict replay accepts the complete window.
+
+Local Windows verification passed 151 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 21 Python contracts, strict Clippy, formatting and documentation. The preceding [worker bounds PR #89](https://github.com/ameenmahmood/network-diagnostics/pull/89) was pushed at `3d0af8486a76ae5e6fabd44f258cc2265144a76a`. The fixture uses a test-only UTC source and leaves native suspend/resume acceptance open.
+
+## Verify four-target worker limits
+
+Branch `codex/verify-four-target-worker-bounds` holds synthetic submitted requests until all four targets have two active workers. The actual coordinator records one capacity skip for each target at the next slot, drains eight held requests and produces terminal coverage accepted by strict replay.
+
+Local Windows verification passed 150 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 21 Python contracts, strict Clippy, formatting and documentation. The preceding [paired timing PR #88](https://github.com/ameenmahmood/network-diagnostics/pull/88) was pushed at `5cf8485d52be8c532d25a40549a14922779cca83`. The fixture simulates prolonged requests without network traffic and leaves native timing and soak limits open.
+
+## Report timing quality for paired timeout observations
+
+Branch `codex/report-paired-timeout-timing` extends each pair's dispatch timing report with counts for late invocations and joint timeout windows without positive overlap. The synthetic test covers overlapping, touching and disjoint windows as well as the exact 100 ms lateness boundary. A same-slot outcome comparison stays descriptive even when its underlying timing differs.
+
+Local Windows verification passed 149 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 21 Python contracts, strict Clippy, formatting and documentation. The preceding [checkpoint outcome PR #87](https://github.com/ameenmahmood/network-diagnostics/pull/87) was pushed at `a73161883455cfd511e129dcdfc5a1684745970f`. Timing uses recorded echo invocation and observation completion, with network packet timing unresolved.
+
+## Preserve a committed session if its final checkpoint fails
+
+Branch `codex/preserve-commit-on-checkpoint-error` reports completed, deferred and failed checkpoint outcomes separately from the recorder's final transaction. A synthetic connection authorizer denies the checkpoint after commit. The regression reproduced an error despite a readable completed session, then verified the new failed-checkpoint result and complete coverage. The pinned-reader test also verifies the deferred outcome.
+
+Local Windows verification passed 148 ordinary Rust tests, three native loopback checks, isolated Ctrl+C replay, 21 Python contracts, strict Clippy, formatting and documentation. The preceding [clock anchor PR #86](https://github.com/ameenmahmood/network-diagnostics/pull/86) was pushed at `106a4117578e6a8e4fc291ab59594d2d308c923a`. The injected checkpoint error occurs inside the fixture connection and provides no physical disk-failure evidence.
+
 ## Inspect recorded local clock anchors
 
 Branch `codex/show-local-clock-anchors` adds `storage clock-anchors SESSION_ID` for manual log correlation. It reports typed elapsed and UTC timestamps, segment IDs and collection uncertainty from a bounded read-only snapshot. The CLI test checks empty output, ordering, suppression of stored reason text, a mismatched timestamp and unchanged database bytes.
